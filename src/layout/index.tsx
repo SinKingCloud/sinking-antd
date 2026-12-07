@@ -4,7 +4,7 @@ import Body from "./body";
 import Footer from "./footer";
 import Header from "./header";
 import Sider from "./sider";
-import 'dayjs/locale/zh-cn';
+import 'dayjs/locale/zh-cn.js';
 
 import SkLayout, {LayoutProps, SinKingRef} from "./sinking";
 

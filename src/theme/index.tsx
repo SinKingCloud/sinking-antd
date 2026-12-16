@@ -1,4 +1,4 @@
-import React, {createContext, useCallback, useContext, useMemo, useState, ReactNode} from 'react';
+import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode} from 'react';
 import {StyleProvider, ThemeProvider, ThemeMode} from 'antd-style';
 import {theme} from 'antd';
 import Antd from "../antd";
@@ -90,6 +90,7 @@ export interface ThemeContextType {
 
 // 创建主题上下文
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
+const darkAppearanceQuery = "(prefers-color-scheme: dark)";
 
 // 导出 useTheme hook
 export const useTheme = (): ThemeContextType | undefined => {
@@ -145,11 +146,34 @@ const ThemeProviderInner: React.FC<ThemeProps> = ({
                                                   }) => {
     const [themes, setThemes] = useState<any>(() => customTheme || getDefaultTheme("#1890ff", 6));
     const [mode, setMode2] = useState<ThemeMode>(() => customMode || getMode());
-    const [appearance, setAppearance] = useState<any>(customAppearance !== undefined ? customAppearance : null);
+    const [appearance, setAppearanceState] = useState<any>(customAppearance !== undefined ? customAppearance : null);
+    const currentAppearance = useRef(appearance);
 
     const lightMode: ThemeMode = "light";
     const darkMode: ThemeMode = "dark";
     const autoMode: ThemeMode = "auto";
+
+    const setAppearance = useCallback((next: any) => {
+        currentAppearance.current = next;
+        setAppearanceState(next);
+    }, []);
+
+    const handleAppearanceChange = useCallback((next: any) => {
+        if (Object.is(currentAppearance.current, next)) return;
+        setAppearance(next);
+        onAppearanceChange?.(next);
+    }, [onAppearanceChange, setAppearance]);
+
+    useEffect(() => {
+        if (mode !== autoMode || typeof window === "undefined" || !window.matchMedia) return;
+        const query = window.matchMedia(darkAppearanceQuery);
+        const syncAppearance = () => handleAppearanceChange(query.matches ? darkMode : lightMode);
+
+        // antd-style 的监听可能沿用进入自动模式时的外观，漏掉切回同一外观的事件。
+        query.addEventListener("change", syncAppearance);
+        syncAppearance();
+        return () => query.removeEventListener("change", syncAppearance);
+    }, [mode, handleAppearanceChange]);
 
     const setPresetTheme = useCallback((compact: boolean) => {
         setThemes((current: any) => {
@@ -219,7 +243,7 @@ const ThemeProviderInner: React.FC<ThemeProps> = ({
         setModeToStorage(lightMode);
         setMode2(lightMode)
         setAppearance(lightMode);
-    }, []);
+    }, [setAppearance]);
 
     /**
      * 设置暗色模式
@@ -228,16 +252,17 @@ const ThemeProviderInner: React.FC<ThemeProps> = ({
         setModeToStorage(darkMode);
         setMode2(darkMode);
         setAppearance(darkMode);
-    }, []);
+    }, [setAppearance]);
 
     /**
      * 设置跟随系统模式
      */
     const setAutoMode = useCallback(() => {
+        const prefersDark = typeof window !== "undefined" && window.matchMedia?.(darkAppearanceQuery).matches;
         setModeToStorage(autoMode);
         setMode2(autoMode);
-        setAppearance(null);
-    }, []);
+        handleAppearanceChange(prefersDark ? darkMode : lightMode);
+    }, [handleAppearanceChange]);
 
     /**
      * 是否为亮色模式
@@ -318,14 +343,9 @@ const ThemeProviderInner: React.FC<ThemeProps> = ({
         isDarkTheme,
         isCompactTheme,
         toggle
-    }), [themes, setColor, setRadius, setDefaultTheme, setCompactTheme, appearance, mode, getModeName,
+    }), [themes, setColor, setRadius, setDefaultTheme, setCompactTheme, appearance, setAppearance, mode, getModeName,
         setLightMode, setDarkMode, setAutoMode, isLightMode, isDarkMode, isAutoMode, isLightTheme,
         isDarkTheme, isCompactTheme, toggle]);
-
-    const handleAppearanceChange = useCallback((newAppearance: any) => {
-        onAppearanceChange?.(newAppearance);
-        setAppearance(newAppearance);
-    }, [onAppearanceChange]);
 
     return (
         <ThemeContext.Provider value={value}>

@@ -1,67 +1,10 @@
-import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode} from 'react';
-import {StyleProvider, ThemeProvider, ThemeMode} from 'antd-style';
-import {theme} from 'antd';
+import React, {createContext, useCallback, useContext, useEffect, useInsertionEffect, useMemo, useRef, useState} from "react";
+import {flushSync} from "react-dom";
+import {StyleProvider as AntdStyleProvider, ThemeProvider, type ThemeMode} from "antd-style";
+import {theme} from "antd";
 import Antd from "../antd";
+import {appearanceFade, createPreset, insertStyle, pauseTransitions} from "./style";
 
-// 禁用也标记为已处理，避免内层 Layout / Body 再建立样式缓存。
-const StyleBoundaryContext = createContext(false);
-
-export type StyleBoundaryProps = {
-    enabled?: boolean;
-    children?: React.ReactNode;
-};
-
-export const StyleBoundary: React.FC<StyleBoundaryProps> = ({enabled = true, children}) => {
-    const inherited = useContext(StyleBoundaryContext);
-    if (inherited) return children;
-
-    return <StyleBoundaryContext.Provider value={true}>
-        {enabled ? <StyleProvider prefix="sinking-antd" speedy>{children}</StyleProvider> : children}
-    </StyleBoundaryContext.Provider>;
-};
-
-
-// 获取风格
-const getDefaultTheme = (color: string, radius: number): any => {
-    return {
-        token: {
-            colorPrimary: color,
-            colorInfo: color,
-            borderRadius: radius
-        },
-    }
-}
-
-// 获取紧凑风格
-const getCompactTheme = (color: string, radius: number): any => {
-    let temp = getDefaultTheme(color, radius);
-    temp.algorithm = [theme.compactAlgorithm];
-    return temp;
-}
-
-/**
- * 获取主题模式
- */
-const getMode = (): ThemeMode => {
-    const mode = typeof localStorage === "undefined" ? null : localStorage.getItem("theme");
-    if (mode == "light" || mode == "dark") {
-        return mode as ThemeMode;
-    }
-    return "auto" as ThemeMode;
-}
-
-/**
- * 设置主题模式到 localStorage
- * @param mode 模式
- */
-const setModeToStorage = (mode: string): void => {
-    if (typeof localStorage !== "undefined") localStorage.setItem("theme", mode);
-}
-
-/**
- * 主题上下文类型
- * 提供主题管理的所有方法和状态
- */
 export interface ThemeContextType {
     themes: any; // 当前主题配置对象
     setColor: (color: string) => void; // 设置主题颜色
@@ -88,277 +31,240 @@ export interface ThemeContextType {
     toggle: () => void; // 切换主题模式（自动 -> 亮色 -> 暗色 -> 自动）
 }
 
-// 创建主题上下文
-const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
-const darkAppearanceQuery = "(prefers-color-scheme: dark)";
-
-// 导出 useTheme hook
-export const useTheme = (): ThemeContextType | undefined => {
-    const context = useContext(ThemeContext);
-    if (!context) {
-        return undefined;
-    }
-    return context;
-};
-
-/**
- * 主题组件属性
- */
 export type ThemeProps = {
     styleProvider?: boolean; // 默认共享极速样式；外部原生 StyleProvider 配置时设为 false
     theme?: any; // 自定义主题配置对象（可选，覆盖默认主题）
     mode?: ThemeMode; // 自定义主题模式（可选，覆盖默认模式）
     appearance?: any; // 自定义外观（可选，控制亮色/暗色）
     onAppearanceChange?: (appearance: any) => void; // 外观变化回调函数（可选）
-    children?: ReactNode; // 子组件
+    children?: React.ReactNode; // 子组件
 };
 
-// 主题 Provider 组件（合并后的统一组件）
-const Theme: React.FC<ThemeProps> = ({
-                                         children,
-                                         styleProvider,
-                                         theme: customTheme,
-                                         mode: customMode,
-                                         appearance: customAppearance,
-                                         onAppearanceChange
-                                     }) => {
-    const existingContext = useContext(ThemeContext);
-    if (existingContext && !customTheme && !customMode && !customAppearance && !onAppearanceChange) {
-        return children;
-    }
-    return <StyleBoundary enabled={styleProvider}>
-        <ThemeProviderInner
-            theme={customTheme}
-            mode={customMode}
-            appearance={customAppearance}
-            onAppearanceChange={onAppearanceChange}>
-            {children}
-        </ThemeProviderInner>
-    </StyleBoundary>;
+const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
+export const useTheme = () => useContext(ThemeContext);
+
+// Theme、Layout 和 Body 共用最外层的样式配置，包括显式禁用的情况。
+const StyleProviderContext = createContext(false);
+
+export const StyleProvider = ({enabled = true, children}: React.PropsWithChildren<{enabled?: boolean}>) => {
+    const inherited = useContext(StyleProviderContext);
+    if (inherited) return children;
+
+    return <StyleProviderContext.Provider value={true}>
+        {enabled ? <AntdStyleProvider prefix="sinking-antd" speedy>{children}</AntdStyleProvider> : children}
+    </StyleProviderContext.Provider>;
 };
 
-const ThemeProviderInner: React.FC<ThemeProps> = ({
-                                                      children,
-                                                      theme: customTheme,
-                                                      mode: customMode,
-                                                      appearance: customAppearance,
-                                                      onAppearanceChange
-                                                  }) => {
-    const [themes, setThemes] = useState<any>(() => customTheme || getDefaultTheme("#1890ff", 6));
-    const [mode, setMode2] = useState<ThemeMode>(() => customMode || getMode());
-    const [appearance, setAppearanceState] = useState<any>(customAppearance !== undefined ? customAppearance : null);
-    const currentAppearance = useRef(appearance);
+const useThemeConfig = (initialTheme: ThemeProps["theme"]) => {
+    const [themes, setThemes] = useState(() => initialTheme || createPreset());
+
+    const actions = useMemo(() => {
+        const setPreset = (compact: boolean) => setThemes((current: any) => {
+            const {token, algorithm} = current ?? {};
+            const preset = createPreset(token ?? {}, compact);
+            const sameAlgorithm = compact
+                ? Array.isArray(algorithm) && algorithm.length === 1 && algorithm[0] === theme.compactAlgorithm
+                : algorithm === undefined;
+            if (!sameAlgorithm || !token || Object.keys(current).length !== Object.keys(preset).length) return preset;
+
+            const keys = Object.keys(preset.token) as (keyof typeof preset.token)[];
+            const sameToken = Object.keys(token).length === keys.length &&
+                keys.every(key => Object.prototype.hasOwnProperty.call(token, key) && Object.is(token[key], preset.token[key]));
+            return sameToken ? current : preset;
+        });
+
+        return {
+            setThemes,
+            setDefaultTheme: () => setPreset(false),
+            setCompactTheme: () => setPreset(true),
+            setColor: (color: string) => setThemes((current: any) => {
+                const token = current?.token;
+                if (token?.colorPrimary === color && token?.colorInfo === color) return current;
+                return {...current, token: {...token, colorPrimary: color, colorInfo: color}};
+            }),
+            setRadius: (radius: number) => setThemes((current: any) => {
+                if (Object.is(current?.token?.borderRadius, radius)) return current;
+                return {...current, token: {...current?.token, borderRadius: radius}};
+            }),
+        };
+    }, []);
+
+    return useMemo(() => ({
+        themes,
+        ...actions,
+        isCompactTheme: () => Array.isArray(themes?.algorithm) && themes.algorithm.includes(theme.compactAlgorithm),
+    }), [themes, actions]);
+};
+
+// 亮暗模式与整页过渡
+const getMode = (): ThemeMode => {
+    const mode = typeof localStorage === "undefined" ? null : localStorage.getItem("theme");
+    return mode === "light" || mode === "dark" ? mode : "auto";
+};
+
+const modeCycle = {auto: "light", light: "dark", dark: "auto"} as const;
+const modeNames = {auto: "跟随系统", light: "亮色风格", dark: "暗色风格"};
+const getModeName = (mode: ThemeMode) => modeNames[mode] ?? modeNames.auto;
+
+const resolveAppearance = (mode: ThemeMode, system?: MediaQueryList) => {
+    if (mode !== "auto") return mode;
+    return system?.matches ? "dark" : "light";
+};
+
+const isColorSwitch = (from: unknown, to: unknown) =>
+    (from === "light" && to === "dark") || (from === "dark" && to === "light");
+
+const useAppearanceTransition = (appearance: unknown) => {
+    const previous = useRef(appearance);
+    const active = useRef<ViewTransition | null>(null);
+
+    useInsertionEffect(() => {
+        const from = previous.current;
+        previous.current = appearance;
+        if (!isColorSwitch(from, appearance)) return;
+
+        // 暂停控件过渡到新主题首次绘制完成，避免文字和 SVG 继承颜色后再次过渡。
+        const restore = insertStyle(pauseTransitions);
+        let frame = requestAnimationFrame(() => {
+            frame = requestAnimationFrame(restore);
+        });
+        return () => {
+            cancelAnimationFrame(frame);
+            restore();
+        };
+    }, [appearance]);
+
+    const cancel = useCallback(() => {
+        active.current?.skipTransition();
+        active.current = null;
+    }, []);
+    useEffect(() => cancel, [cancel]);
+
+    return useCallback((next: "light" | "dark", apply: () => void) => {
+        cancel();
+        if (!isColorSwitch(previous.current, next) || typeof document === "undefined" ||
+            !document.startViewTransition || document.hidden || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+            return apply();
+        }
+
+        const transition = document.startViewTransition(() => {
+            // 快速切换时，浏览器仍可能调用已跳过的更新。
+            if (active.current === transition) flushSync(apply);
+        });
+        active.current = transition;
+        const remove = insertStyle(appearanceFade);
+        const finish = () => {
+            remove();
+            if (active.current === transition) active.current = null;
+        };
+        void transition.ready.catch(() => {});
+        void transition.finished.then(finish, finish);
+    }, [cancel]);
+};
+
+const useThemeMode = ({mode: customMode, appearance: customAppearance, onAppearanceChange}: ThemeProps) => {
+    const [system] = useState(() =>
+        typeof window === "undefined" ? undefined : window.matchMedia?.("(prefers-color-scheme: dark)"));
+    const [mode, setMode] = useState<ThemeMode>(() => customMode ?? getMode());
+    const [appearance, setAppearanceState] = useState<any>(() => customAppearance ?? resolveAppearance(mode, system));
+    const requestedMode = useRef(mode);
+    const lastAppearance = useRef(customAppearance);
+    const onChange = useRef(onAppearanceChange);
+    const transition = useAppearanceTransition(appearance);
 
     const lightMode: ThemeMode = "light";
     const darkMode: ThemeMode = "dark";
     const autoMode: ThemeMode = "auto";
 
+    // antd-style 的系统监听会保留初次注册的回调。
+    useEffect(() => {
+        onChange.current = onAppearanceChange;
+    }, [onAppearanceChange]);
+
     const setAppearance = useCallback((next: any) => {
-        currentAppearance.current = next;
+        lastAppearance.current = next;
         setAppearanceState(next);
     }, []);
 
     const handleAppearanceChange = useCallback((next: any) => {
-        if (Object.is(currentAppearance.current, next)) return;
+        // 忽略 antd-style 延迟送达的旧模式回调和重复通知。
+        if (requestedMode.current !== autoMode && requestedMode.current !== next) return;
+        if (Object.is(lastAppearance.current, next)) return;
         setAppearance(next);
-        onAppearanceChange?.(next);
-    }, [onAppearanceChange, setAppearance]);
+        onChange.current?.(next);
+    }, [setAppearance]);
 
     useEffect(() => {
-        if (mode !== autoMode || typeof window === "undefined" || !window.matchMedia) return;
-        const query = window.matchMedia(darkAppearanceQuery);
-        const syncAppearance = () => handleAppearanceChange(query.matches ? darkMode : lightMode);
+        const sync = () => {
+            if (requestedMode.current === mode) handleAppearanceChange(resolveAppearance(mode, system));
+        };
+        sync();
+        // antd-style 可能漏报系统切回初始配色的事件。
+        if (mode !== autoMode || !system) return;
+        system.addEventListener("change", sync);
+        return () => system.removeEventListener("change", sync);
+    }, [mode, system, handleAppearanceChange]);
 
-        // antd-style 的监听可能沿用进入自动模式时的外观，漏掉切回同一外观的事件。
-        query.addEventListener("change", syncAppearance);
-        syncAppearance();
-        return () => query.removeEventListener("change", syncAppearance);
-    }, [mode, handleAppearanceChange]);
-
-    const setPresetTheme = useCallback((compact: boolean) => {
-        setThemes((current: any) => {
-            const next = (compact ? getCompactTheme : getDefaultTheme)(current?.token?.colorPrimary, current?.token?.borderRadius);
-            // 相同预设复用引用，额外配置仍会被重置。
-            if (!current || Object.keys(current).length !== Object.keys(next).length) return next;
-            const currentToken = current.token;
-            const nextToken = next.token;
-            if (!currentToken || Object.keys(currentToken).length !== Object.keys(nextToken).length ||
-                Object.keys(nextToken).some((key) => !Object.prototype.hasOwnProperty.call(currentToken, key) ||
-                    !Object.is(currentToken[key], nextToken[key]))) return next;
-            const currentAlgorithm = current.algorithm;
-            const nextAlgorithm = next.algorithm;
-            return currentAlgorithm === nextAlgorithm || (Array.isArray(currentAlgorithm) && Array.isArray(nextAlgorithm) &&
-                currentAlgorithm.length === nextAlgorithm.length &&
-                currentAlgorithm.every((algorithm, index) => algorithm === nextAlgorithm[index])) ? current : next;
+    // 先记录用户的选择，连续切换时按最后一次请求提交。
+    const changeMode = useCallback((next: ThemeMode) => {
+        requestedMode.current = next;
+        transition(resolveAppearance(next, system), () => {
+            if (typeof localStorage !== "undefined") localStorage.setItem("theme", next);
+            setMode(next);
+            if (next === autoMode) handleAppearanceChange(resolveAppearance(next, system));
+            else setAppearance(next);
         });
-    }, []);
+    }, [system, transition, handleAppearanceChange, setAppearance]);
 
-    /**
-     * 设置默认主题
-     */
-    const setDefaultTheme = useCallback(() => setPresetTheme(false), [setPresetTheme]);
+    const actions = useMemo(() => ({
+        setLightMode: () => changeMode(lightMode),
+        setDarkMode: () => changeMode(darkMode),
+        setAutoMode: () => changeMode(autoMode),
+        toggle: () => changeMode(modeCycle[requestedMode.current]),
+    }), [changeMode]);
 
-    /**
-     * 设置紧凑主题
-     */
-    const setCompactTheme = useCallback(() => setPresetTheme(true), [setPresetTheme]);
+    const state = useMemo(() => ({
+        mode, lightMode, darkMode, autoMode, getModeName,
+        isLightMode: () => mode === lightMode,
+        isDarkMode: () => mode === darkMode,
+        isAutoMode: () => mode === autoMode,
+    }), [mode]);
 
-    /**
-     * 设置主题颜色
-     */
-    const setColor = useCallback((color: string) => {
-        setThemes((current: any) => current?.token?.colorPrimary === color && current?.token?.colorInfo === color ? current : ({
-            ...current,
-            token: {...current.token, colorPrimary: color, colorInfo: color},
-        }));
-    }, []);
+    const appearanceState = useMemo(() => ({
+        appearance, setAppearance,
+        isLightTheme: () => appearance === lightMode,
+        isDarkTheme: () => appearance === darkMode,
+    }), [appearance, setAppearance]);
 
-    /**
-     * 设置主题圆角
-     */
-    const setRadius = useCallback((radius: number) => {
-        setThemes((current: any) => Object.is(current?.token?.borderRadius, radius) ? current : ({
-            ...current,
-            token: {...current.token, borderRadius: radius},
-        }));
-    }, []);
+    return {state, actions, appearanceState, handleAppearanceChange};
+};
 
-    /**
-     * 获取模式名称
-     */
-    const getModeName = useCallback((modeValue: string) => {
-        if (modeValue == lightMode) {
-            return "亮色风格";
-        }
-        if (modeValue == darkMode) {
-            return "暗色风格";
-        }
-        return "跟随系统";
-    }, []);
-
-    /**
-     * 设置亮色模式
-     */
-    const setLightMode = useCallback(() => {
-        setModeToStorage(lightMode);
-        setMode2(lightMode)
-        setAppearance(lightMode);
-    }, [setAppearance]);
-
-    /**
-     * 设置暗色模式
-     */
-    const setDarkMode = useCallback(() => {
-        setModeToStorage(darkMode);
-        setMode2(darkMode);
-        setAppearance(darkMode);
-    }, [setAppearance]);
-
-    /**
-     * 设置跟随系统模式
-     */
-    const setAutoMode = useCallback(() => {
-        const prefersDark = typeof window !== "undefined" && window.matchMedia?.(darkAppearanceQuery).matches;
-        setModeToStorage(autoMode);
-        setMode2(autoMode);
-        handleAppearanceChange(prefersDark ? darkMode : lightMode);
-    }, [handleAppearanceChange]);
-
-    /**
-     * 是否为亮色模式
-     */
-    const isLightMode = useCallback(() => {
-        return mode == lightMode;
-    }, [mode]);
-
-    /**
-     * 是否为暗色模式
-     */
-    const isDarkMode = useCallback(() => {
-        return mode == darkMode;
-    }, [mode]);
-
-    /**
-     * 是否为跟随系统模式
-     */
-    const isAutoMode = useCallback(() => {
-        return mode == autoMode;
-    }, [mode]);
-
-    /**
-     * 当前是否为亮色风格
-     */
-    const isLightTheme = useCallback(() => {
-        return appearance == lightMode;
-    }, [appearance]);
-
-    /**
-     * 当前是否为暗色风格
-     */
-    const isDarkTheme = useCallback(() => {
-        return appearance == darkMode;
-    }, [appearance]);
-
-    /**
-     * 当前是否为紧凑主题
-     */
-    const isCompactTheme = useCallback(() => {
-        return themes?.algorithm && Array.isArray(themes.algorithm) && themes.algorithm.includes(theme.compactAlgorithm);
-    }, [themes]);
-
-    /**
-     * 模式切换
-     */
-    const toggle = useCallback(() => {
-        if (isAutoMode()) {
-            setLightMode();
-        } else if (isLightMode()) {
-            setDarkMode();
-        } else {
-            setAutoMode();
-        }
-    }, [isAutoMode, isLightMode, setLightMode, setDarkMode, setAutoMode]);
-
+const ThemeProviderInner: React.FC<ThemeProps> = (props) => {
+    const config = useThemeConfig(props.theme);
+    const {state, actions, appearanceState, handleAppearanceChange} = useThemeMode(props);
     const value = useMemo<ThemeContextType>(() => ({
-        themes,
-        setColor,
-        setRadius,
-        setThemes,
-        setDefaultTheme,
-        setCompactTheme,
-        appearance,
-        setAppearance,
-        mode,
-        getModeName,
-        lightMode,
-        darkMode,
-        autoMode,
-        setLightMode,
-        setDarkMode,
-        setAutoMode,
-        isLightMode,
-        isDarkMode,
-        isAutoMode,
-        isLightTheme,
-        isDarkTheme,
-        isCompactTheme,
-        toggle
-    }), [themes, setColor, setRadius, setDefaultTheme, setCompactTheme, appearance, setAppearance, mode, getModeName,
-        setLightMode, setDarkMode, setAutoMode, isLightMode, isDarkMode, isAutoMode, isLightTheme,
-        isDarkTheme, isCompactTheme, toggle]);
+        ...config, ...state, ...actions, ...appearanceState,
+    }), [config, state, actions, appearanceState]);
 
     return (
         <ThemeContext.Provider value={value}>
-            <ThemeProvider
-                theme={themes}
-                themeMode={mode}
-                appearance={appearance}
-                onAppearanceChange={handleAppearanceChange}>
+            <ThemeProvider theme={value.themes} themeMode={value.mode} appearance={value.appearance}
+                           onAppearanceChange={handleAppearanceChange}>
                 <Antd/>
-                {children}
+                {props.children}
             </ThemeProvider>
         </ThemeContext.Provider>
     );
+};
+
+const Theme: React.FC<ThemeProps> = (props) => {
+    const {children, styleProvider, theme, mode, appearance, onAppearanceChange} = props;
+    const existingContext = useContext(ThemeContext);
+    if (existingContext && !theme && !mode && !appearance && !onAppearanceChange) return children;
+
+    return <StyleProvider enabled={styleProvider}>
+        <ThemeProviderInner {...props}/>
+    </StyleProvider>;
 };
 
 export default Theme;

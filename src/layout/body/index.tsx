@@ -1,26 +1,8 @@
 import React from "react";
-import {Layout} from "antd";
-import {createStyles, css} from "antd-style";
-import {Spin, Space, App} from "antd";
-import Animation from "../../animation";
-import {Animate} from "../../animation";
-import {StyleBoundary} from "../../theme";
-
-const useStyles = createStyles({
-    body: css`
-            padding: 10px;
-        `,
-    load: css({
-        width: "100%",
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        height: "80vh",
-    }),
-    gutter: css({
-        display: "flex"
-    }),
-});
+import {App, Layout, Space, Spin} from "antd";
+import Animation, {Animate} from "../../animation";
+import {StyleProvider} from "../../theme";
+import useStyles from "./style";
 
 export type BodyProps = {
     styleProvider?: boolean; // 默认共享极速样式；外部原生 StyleProvider 配置时设为 false
@@ -31,28 +13,15 @@ export type BodyProps = {
     className?: any;//样式名
     children?: any;//子内容
 };
-/**
- * 页面主体部分
- * @param props
- * @constructor
- */
-const BodyContent: React.FC<BodyProps> = React.memo((props) => {
-    const {
-        children,
-        loading,
-        style,
-        className,
-        space = true,
-        animation = true,
-    } = props;
+
+const BodyContent: React.FC<BodyProps> = React.memo(({
+    children, loading, style, className, space = true, animation = true,
+}) => {
     const {styles: {body, load, gutter}, cx} = useStyles();
 
-    /**
-     * 页面容器
-     */
     return <App>
         {loading ? (
-            <Spin spinning={true} size="large" className={load}></Spin>
+            <Spin size="large" className={load}/>
         ) : (
             <Layout style={style}>
                 <div className={cx("ant-layout-body", className || body)}>
@@ -69,10 +38,10 @@ const BodyContent: React.FC<BodyProps> = React.memo((props) => {
     </App>;
 });
 
-const Body: React.FC<BodyProps> = React.memo((props) => {
-    return <StyleBoundary enabled={props.styleProvider}>
+const Body: React.FC<BodyProps> = React.memo(({styleProvider, ...props}) => (
+    <StyleProvider enabled={styleProvider}>
         <BodyContent {...props}/>
-    </StyleBoundary>;
-});
+    </StyleProvider>
+));
 
 export default Body;

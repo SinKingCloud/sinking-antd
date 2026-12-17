@@ -9,7 +9,7 @@ import dayjs from "dayjs";
 import type {Dayjs} from "dayjs";
 import {Icon} from "../icon";
 import {useTheme} from "../theme";
-import useStyles, {useHeroGraphicStyles} from "./styles";
+import useStyles, {searchFieldStyles, searchInputStyles, TableStylesContext, useHeroGraphicStyles, useTableStyles} from "./style";
 
 // ============ 类型定义 ============
 interface TableDateFilterProps {
@@ -269,10 +269,6 @@ const HeroGraphic = React.memo(({variant = "task"}: any): React.ReactNode => {
 });
 
 // ============ 内部展示组件 ============
-// 一张表共用一份样式，筛选、搜索和分页更新时不重复计算整套 CSS。
-const TableStylesContext = React.createContext<ReturnType<typeof useStyles> | null>(null);
-const useTableStyles = () => React.useContext(TableStylesContext)!;
-
 interface PageTablePaginationProps {
     page: number;
     pageSize: number;
@@ -284,7 +280,7 @@ interface PageTablePaginationProps {
     onChange: (page: number, pageSize: number) => void;
 }
 
-const TablePagination = ({
+const TablePagination = React.memo(({
     page,
     pageSize,
     total,
@@ -326,7 +322,7 @@ const TablePagination = ({
             </ConfigProvider>
         </Card>
     );
-};
+});
 
 interface TableHeroAction {
     label: React.ReactNode;
@@ -417,6 +413,7 @@ interface TableToolbarProps {
 
 const TableSearch = React.memo((search: TableSearchProps) => {
     const {styles} = useTableStyles();
+    const options = useMemo(() => search.fields?.map(({value, label}) => ({value, label, title: ""})), [search.fields]);
     const field = search.fields?.find((item) => item.value === search.field) || search.fields?.[0];
     const className = `${styles.searchBox} ui-table-search ${search.className || ""}`;
     const onBlur: React.FocusEventHandler<HTMLElement> = (event) => {
@@ -426,7 +423,7 @@ const TableSearch = React.memo((search: TableSearchProps) => {
         className={field ? "search-input" : className}
         style={field ? undefined : search.style}
         variant={field ? "borderless" : "filled"}
-        styles={field ? {root: {outline: "none", boxShadow: "none"}, input: {outline: "none", boxShadow: "none"}} : undefined}
+        styles={field ? searchInputStyles : undefined}
         value={search.value}
         aria-label={search.ariaLabel}
         allowClear={search.allowClear !== false}
@@ -442,14 +439,14 @@ const TableSearch = React.memo((search: TableSearchProps) => {
         <Select
             className="search-field"
             classNames={{popup: {root: styles.pageSizeDropdown}}}
-            styles={{root: {outline: "none", boxShadow: "none", border: 0}}}
+            styles={searchFieldStyles}
             variant="borderless"
             aria-label="搜索字段"
             title=""
             value={field.value}
             showSearch={false}
             popupMatchSelectWidth={false}
-            options={search.fields?.map(({value, label}) => ({value, label, title: ""}))}
+            options={options}
             labelRender={({label}) => <span className="search-field-label">{label}</span>}
             onChange={search.onFieldChange}/>
         {searchInput}
@@ -625,7 +622,6 @@ type DataTableProps<RecordType extends object = any> = Omit<AntTableProps<Record
 };
 
 const DataTable = <RecordType extends object = any>({
-    renderOwner,
     className = "",
     scroll,
     showSorterTooltip = false,
@@ -634,8 +630,8 @@ const DataTable = <RecordType extends object = any>({
     onChange,
     onSortChange,
     ...props
-}: DataTableProps<RecordType> & {renderOwner: object}) => {
-    const {styles} = useTableStyles();
+}: DataTableProps<RecordType>) => {
+    const tableScroll = useMemo(() => ({x: "max-content" as const, ...scroll}), [scroll]);
     const change = useCallback<NonNullable<AntTableProps<RecordType>["onChange"]>>((pagination, filters, sorter, extra) => {
         onChange?.(pagination, filters, sorter, extra);
         if (extra.action !== "sort" || !onSortChange) {
@@ -649,9 +645,9 @@ const DataTable = <RecordType extends object = any>({
     return (
         <AntTable<RecordType>
             {...props}
-            className={`${styles.table} ${className}`}
+            className={className}
             pagination={false}
-            scroll={{x: "max-content", ...scroll}}
+            scroll={tableScroll}
             showSorterTooltip={showSorterTooltip}
             tableLayout={tableLayout}
             size={size}
@@ -659,7 +655,7 @@ const DataTable = <RecordType extends object = any>({
     );
 };
 
-// 内部搜索、固钉状态不刷新整表；调用方重新渲染时仍更新自定义单元格。
+// 只比较真正传给表格的属性，列、数据及事件更新仍会正常传入。
 const MemoDataTable = React.memo(DataTable) as typeof DataTable;
 
 // ============ 工具栏与批量操作 ============
@@ -739,7 +735,7 @@ const TableIconCommand = ({item}: {item: Omit<Extract<TableToolbarItem, {type: "
     return tooltip ? <Tooltip title={tooltip}>{control}</Tooltip> : control;
 };
 
-const TableCommand = ({item}: {item: TableToolbarItem}) => {
+const TableCommand = React.memo(({item}: {item: TableToolbarItem}) => {
     const {key: _, hidden, ...command} = item;
     if (hidden) return null;
     switch (command.type) {
@@ -760,13 +756,13 @@ const TableCommand = ({item}: {item: TableToolbarItem}) => {
             ? <Tooltip title={command.tooltip}><span className="table-custom-action">{command.render}</span></Tooltip>
             : <>{command.render}</>;
     }
-};
+});
 
 const TableCommands = ({items = []}: {items?: TableToolbarItem[]}) => (
     <>{items.map((item) => <TableCommand key={item.key} item={item}/>)}</>
 );
 
-const TableSelectionAction = ({count, items, onClear, clearDisabled}: {
+const TableSelectionAction = React.memo(({count, items, onClear, clearDisabled}: {
     count: number;
     items: TableToolbarItem[];
     onClear: () => void;
@@ -800,7 +796,86 @@ const TableSelectionAction = ({count, items, onClear, clearDisabled}: {
                 if (parent?.type === "button") parent.menu?.onClick?.(info);
             },
         }}/>;
-};
+});
+
+// ============ 搜索框 ============
+// 输入值和已提交的关键词分开维护，回车、失焦和防抖共用同一条提交路径。
+const defaultSearchField = (config?: TableSearchConfig) =>
+    config?.fields?.find(({value}) => value === config.defaultField)?.value || config?.fields?.[0]?.value || "";
+
+function useTableSearch(
+    config: TableSearchConfig | undefined,
+    field: string,
+    search: (value: string, field?: string) => void,
+    enabled = true,
+) {
+    const [keyword, setKeyword] = useState(config?.defaultValue || "");
+    const value = config?.value ?? keyword;
+    const submitted = useRef(value);
+    const timer = useRef<number | undefined>(undefined);
+
+    const submit = useCallback((next: string) => {
+        window.clearTimeout(timer.current);
+        submitted.current = next;
+        search(next);
+        config?.onSearch?.(next, field);
+    }, [config, field, search]);
+
+    const latestSubmit = useRef(submit);
+    latestSubmit.current = submit;
+    const debounce = config?.debounce;
+    useEffect(() => {
+        if (!enabled || debounce === undefined || submitted.current === value) return;
+        timer.current = window.setTimeout(() => latestSubmit.current(value), debounce);
+        return () => window.clearTimeout(timer.current);
+    }, [value, debounce, enabled]);
+
+    const update = useCallback((next: string) => {
+        if (config?.value === undefined) setKeyword(next);
+        config?.onChange?.(next);
+    }, [config]);
+
+    const searchProps = useMemo<TableSearchProps | undefined>(() => {
+        if (!config) return undefined;
+        return {
+            ...config, value, field,
+            placeholder: config.placeholder || "搜索",
+            onSearch: submit,
+            onChange: (next) => {
+                update(next);
+                if (next.trim()) return;
+                window.clearTimeout(timer.current);
+                if (submitted.current.trim()) submit(next);
+                else submitted.current = next;
+            },
+            onBlur: (next) => {
+                window.clearTimeout(timer.current);
+                if (next.trim() !== submitted.current.trim()) submit(next);
+                else submitted.current = next;
+                config.onBlur?.(next);
+            },
+            onFieldChange: (nextField) => {
+                window.clearTimeout(timer.current);
+                const limit = config.fields?.find((item) => item.value === nextField)?.maxLength ?? config.maxLength;
+                const next = limit === undefined ? value : value.slice(0, limit);
+                if (next !== value) update(next);
+                submitted.current = next;
+                search(next, nextField);
+                config.onFieldChange?.(nextField);
+                if (next.trim()) config.onSearch?.(next, nextField);
+            },
+        };
+    }, [config, value, field, submit, update, search]);
+
+    const reset = () => {
+        window.clearTimeout(timer.current);
+        submitted.current = config?.defaultValue || "";
+        update(submitted.current);
+        const initialField = defaultSearchField(config);
+        if (initialField) config?.onFieldChange?.(initialField);
+    };
+    return {searchProps, reset};
+}
 
 // ============ 数据请求与分页 ============
 function useTableData<RecordType extends object>(props: PageTableProps<RecordType>) {
@@ -809,7 +884,7 @@ function useTableData<RecordType extends object>(props: PageTableProps<RecordTyp
     latest.current = props;
     const searchConfig = typeof props.search === "object" ? props.search : undefined;
     const fields = searchConfig?.fields;
-    const defaultField = fields?.find((field) => field.value === searchConfig?.defaultField)?.value || fields?.[0]?.value || "";
+    const defaultField = defaultSearchField(searchConfig);
     const hasSearch = Boolean(searchConfig);
     const [query, setQuery] = useState(() => ({
         page: props.defaultPage || 1,
@@ -833,8 +908,8 @@ function useTableData<RecordType extends object>(props: PageTableProps<RecordTyp
     const page = pagination.page ?? query.page;
     const pageSize = pagination.pageSize ?? query.pageSize;
     const hasRequest = Boolean(props.request);
-    const paramsKey = hasRequest ? JSON.stringify(props.params || {}) : "";
-    const sortKey = hasRequest ? JSON.stringify(query.sort) : "";
+    const paramsKey = useMemo(() => hasRequest ? JSON.stringify(props.params || {}) : "", [hasRequest, props.params]);
+    const sortKey = useMemo(() => hasRequest ? JSON.stringify(query.sort) : "", [hasRequest, query.sort]);
     const previousParamsKey = useRef(paramsKey);
     const previousSearchKey = useRef(searchKey);
 
@@ -960,7 +1035,7 @@ function useTableData<RecordType extends object>(props: PageTableProps<RecordTyp
         const resetSize = latest.current.defaultPageSize || 10;
         const config = latest.current.pagination || undefined;
         const search = typeof latest.current.search === "object" ? latest.current.search : undefined;
-        const field = search?.fields?.find((field) => field.value === search.defaultField)?.value || search?.fields?.[0]?.value || "";
+        const field = defaultSearchField(search);
         if (latest.current.request) {
             const keyword = search?.defaultValue || "";
             setQuery({page: 1, pageSize: resetSize, keyword: keyword.trim(), field, sort: latest.current.defaultSort || {}});
@@ -999,7 +1074,6 @@ function useTableSelection<RecordType extends object>(
     data: readonly RecordType[],
     rowKey: NonNullable<DataTableProps<RecordType>["rowKey"]>,
     config: PageTableProps<RecordType>["rowSelection"],
-    renderOwner: object,
 ) {
     const selection: TableRowSelection<RecordType> | undefined = config ? (config === true ? defaultSelection : config) : undefined;
     const enabled = Boolean(selection);
@@ -1015,7 +1089,7 @@ function useTableSelection<RecordType extends object>(
             typeof rowKey === "function" ? rowKey(row, index) : (row as Record<PropertyKey, Key>)[rowKey], row,
         ));
         return indexed;
-    }, [data, rowKey, enabled, renderOwner]);
+    }, [data, rowKey, enabled]);
     const requestedKeys = selection?.selectedRowKeys ?? internalKeys;
     const keys = useMemo(() => {
         if (!enabled) return [];
@@ -1025,12 +1099,8 @@ function useTableSelection<RecordType extends object>(
     }, [enabled, controlled, preserve, requestedKeys, records]);
 
     useEffect(() => {
-        if (!records || controlled || preserve) return;
-        setInternalKeys((current) => {
-            const available = current.filter((key) => records.has(key));
-            return available.length === current.length ? current : available;
-        });
-    }, [records, controlled, preserve]);
+        if (enabled && !controlled && keys !== internalKeys) setInternalKeys(keys);
+    }, [enabled, controlled, keys, internalKeys]);
 
     const rows = useMemo(() => {
         const rows: RecordType[] = [];
@@ -1076,15 +1146,16 @@ function useTableSelection<RecordType extends object>(
         selectionRevision.current += 1;
         selectedRecords.current = nextRecords;
         snapshot.current = {keys: next, rows: nextRows};
-        if (!controlled) setInternalKeys(next);
+        if (!controlled) setInternalKeys(current =>
+            current.length === next.length && current.every((key, i) => key === next[i]) ? current : next);
         selection.onChange?.(next, nextRows, info);
-    }, [selection, preserve, controlled, records, rowKey, renderOwner]);
+    }, [selection, preserve, controlled, records, rowKey]);
     const setKeys = useCallback((next: Key[]) => change(next, {type: "multiple"}), [change]);
     const clear = useCallback(() => {
         if (!selection || selection.clearDisabled) return;
         selection.onClear?.();
         change([], {type: "none"});
-    }, [selection, change, renderOwner]);
+    }, [selection, change]);
     const selectAll = useCallback(() => {
         if (!selection) return;
         const next = new Set(snapshot.current.keys);
@@ -1092,7 +1163,7 @@ function useTableSelection<RecordType extends object>(
             if (!selection.getCheckboxProps?.(row).disabled) next.add(key);
         });
         change([...next], {type: "all"});
-    }, [selection, records, change, renderOwner]);
+    }, [selection, records, change]);
     const invert = useCallback(() => {
         if (!selection) return;
         const next = new Set(snapshot.current.keys);
@@ -1102,17 +1173,17 @@ function useTableSelection<RecordType extends object>(
             else next.add(key);
         });
         change([...next], {type: "invert"});
-    }, [selection, records, change, renderOwner]);
+    }, [selection, records, change]);
 
     const rowSelection = useMemo<AntTableProps<RecordType>["rowSelection"]>(() => {
         if (!selection) return undefined;
         const {actions, onClear, clearDisabled, ...rest} = selection;
         return {...rest, selectedRowKeys: keys, onChange: (next, nextRows, info) => change(next, info, nextRows)};
-    }, [selection, keys, change, renderOwner]);
+    }, [selection, keys, change]);
     const getKeys = useCallback(() => [...snapshot.current.keys], []);
     const getRows = useCallback(() => [...snapshot.current.rows], []);
     const actions = useMemo(() => typeof selection?.actions === "function"
-        ? selection.actions(keys, rows) : selection?.actions || [], [selection, keys, rows, renderOwner]);
+        ? selection.actions(keys, rows) : selection?.actions || [], [selection, keys, rows]);
     return {
         rowSelection,
         keys,
@@ -1244,8 +1315,8 @@ const collectScrollPositions = (root: HTMLElement | null): ScrollPosition[] => {
     const dataPanel = root.querySelector<HTMLElement>(".ui-table-data");
     if (dataPanel) elements.add(dataPanel);
     for (let parent = root.parentElement; parent; parent = parent.parentElement) {
-        const style = window.getComputedStyle(parent);
-        if (parent.scrollHeight > parent.clientHeight && ["auto", "scroll", "overlay"].includes(style.overflowY)) {
+        if (elements.has(parent) || parent.scrollHeight <= parent.clientHeight) continue;
+        if (["auto", "scroll", "overlay"].includes(window.getComputedStyle(parent).overflowY)) {
             elements.add(parent);
         }
     }
@@ -1262,14 +1333,18 @@ const collectScrollPositions = (root: HTMLElement | null): ScrollPosition[] => {
 
 const restoreScrollPositions = (positions: ScrollPosition[]) => {
     // 先统一读取布局，再恢复滚动，避免祖先容器之间反复触发布局计算。
-    const targets = positions.filter(({element}) => element.isConnected).map(({element, left, top, stickToEnd}) => {
+    const targets = [];
+    for (const {element, left, top, stickToEnd} of positions) {
+        if (!element.isConnected) continue;
+        if (!stickToEnd && element.scrollLeft === left && element.scrollTop === top) continue;
         const maxTop = Math.max(0, element.scrollHeight - element.clientHeight);
-        return {element, left, top: stickToEnd ? maxTop : Math.min(top, maxTop)};
-    });
-    targets.forEach(({element, left, top}) => {
+        const nextTop = stickToEnd ? maxTop : Math.min(top, maxTop);
+        if (element.scrollLeft !== left || element.scrollTop !== nextTop) targets.push({element, left, nextTop});
+    }
+    for (const {element, left, nextTop} of targets) {
         element.scrollLeft = left;
-        element.scrollTop = top;
-    });
+        element.scrollTop = nextTop;
+    }
 };
 
 const PageTableContent = <RecordType extends object = any>({ownerProps: props, tableRef: ref}: {
@@ -1277,17 +1352,25 @@ const PageTableContent = <RecordType extends object = any>({ownerProps: props, t
     tableRef: React.ForwardedRef<PageTableRef<RecordType>>;
 }) => {
     const {
-        hero, toolbar, search, filters, contentBar, rowSelection, pagination, scrollToTopOnPageChange = false, paginationAffix = false, ariaLabel, rootClassName = "", rootStyle, empty, emptyContent,
+        hero, toolbar, search, filters, contentBar, rowSelection, pagination,
+        scrollToTopOnPageChange = false, paginationAffix = false, ariaLabel,
+        rootClassName = "", rootStyle, empty, emptyContent,
         tableRender, request, params, defaultPage, defaultPageSize, defaultSort, manualRequest, requestEnabled,
         onLoad, onRequestError, onReload, onSortChange, dataSource, loading, rowKey = "id", ...tableProps
     } = props;
     const {styles} = useTableStyles();
     const rootRef = useRef<HTMLDivElement>(null);
     const paginationScrollRef = useRef<PaginationScrollSnapshot | null>(null);
-    const searchConfig: TableSearchConfig | undefined = search === false ? undefined : search === true ? {} : search ?? (toolbar ? toolbar.search : undefined);
     const filter = useTableFilters(filters, props);
-    const data = useTableData({...props, search: searchConfig, params: {...params, ...filter.params}});
-    const selection = useTableSelection(data.data, rowKey, rowSelection, props);
+    const searchConfig = useMemo(() => {
+        if (search === false) return undefined;
+        if (search === true) return {};
+        return search ?? (toolbar ? toolbar.search : undefined);
+    }, [search, toolbar]);
+    const dataProps = useMemo(() => ({...props, search: searchConfig, params: {...params, ...filter.params}}),
+        [props, searchConfig, filter.params]);
+    const data = useTableData(dataProps);
+    const selection = useTableSelection(data.data, rowKey, rowSelection);
     const selectedKeys = selection.keys;
     const scrollToTop = useCallback(() => {
         const panel = rootRef.current?.querySelector<HTMLElement>(".ui-table-data");
@@ -1296,36 +1379,15 @@ const PageTableContent = <RecordType extends object = any>({ownerProps: props, t
         if (modal) modal.scrollTo({top: 0});
         else rootRef.current?.scrollIntoView({block: "start", inline: "nearest"});
     }, []);
-    const [keyword, setKeyword] = useState(searchConfig?.defaultValue || "");
+    const {searchProps, reset: resetSearch} = useTableSearch(searchConfig, data.searchName, data.search, requestEnabled);
     const [paginationAffixed, setPaginationAffixed] = useState(false);
     const affixProps = typeof paginationAffix === "object" ? paginationAffix : undefined;
-    const searchValue = searchConfig?.value ?? keyword;
-    const submittedSearch = useRef(searchValue);
-    const searchTimer = useRef<number | undefined>(undefined);
-    const searchCallback = useRef((value: string) => {});
-    searchCallback.current = (value) => {
-        window.clearTimeout(searchTimer.current);
-        submittedSearch.current = value;
-        data.search(value);
-        searchConfig?.onSearch?.(value, data.searchName);
-    };
-    useEffect(() => {
-        if (!searchConfig || searchConfig.debounce === undefined || requestEnabled === false || submittedSearch.current === searchValue) return;
-        searchTimer.current = window.setTimeout(() => searchCallback.current(searchValue), searchConfig.debounce);
-        return () => window.clearTimeout(searchTimer.current);
-    }, [searchValue, searchConfig?.debounce, requestEnabled]);
 
     useImperativeHandle(ref, () => ({
         reload: data.reload,
         refreshTableData: data.reload,
         resetTableData: () => {
-            window.clearTimeout(searchTimer.current);
-            const keyword = searchConfig?.defaultValue || "";
-            submittedSearch.current = keyword;
-            if (searchConfig?.value === undefined) setKeyword(keyword);
-            searchConfig?.onChange?.(keyword);
-            const field = searchConfig?.fields?.find((field) => field.value === searchConfig.defaultField)?.value || searchConfig?.fields?.[0]?.value;
-            if (field) searchConfig?.onFieldChange?.(field);
+            resetSearch();
             filter.reset();
             selection.clear();
             data.reset();
@@ -1348,7 +1410,9 @@ const PageTableContent = <RecordType extends object = any>({ownerProps: props, t
     const hasContentActions = Boolean(contentBar && contentBar.actions?.some((item) => !item.hidden));
     const toolbarActions = [...filter.items, ...(toolbar ? toolbar.actions || [] : []), ...(!hasContent && contentBar ? contentBar.actions || [] : [])];
     const refresh = toolbar === false ? false : toolbar?.refresh ?? Boolean(request);
-    const showToolbar = toolbar !== false && Boolean(toolbar || searchConfig || toolbarActions.length || refresh || (!hasContent && selectedKeys.length));
+    const showToolbar = toolbar !== false && Boolean(
+        toolbar || searchConfig || toolbarActions.length || refresh || (!hasContent && selectedKeys.length)
+    );
     const showEmpty = empty ?? data.data.length === 0;
     const spinning = typeof data.loading === "boolean" ? data.loading : Boolean(data.loading?.spinning);
     const changePage = useCallback((page: number, pageSize: number) => {
@@ -1393,10 +1457,11 @@ const PageTableContent = <RecordType extends object = any>({ownerProps: props, t
             return {...column, sortOrder: data.sort[String(field)] || null};
         });
         return sortColumns(tableProps.columns);
-    }, [Boolean(request), tableProps.columns, data.sort, props]);
+    }, [Boolean(request), tableProps.columns, data.sort]);
     const table = showEmpty ? <div className={styles.state} role="status">
         {spinning ? <Spin/> : emptyContent ?? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无数据"/>}
-    </div> : <MemoDataTable<RecordType> {...tableProps} renderOwner={props} columns={columns} dataSource={data.data} loading={data.loading}
+    </div> : <MemoDataTable<RecordType> {...tableProps} className={`${styles.table} ${tableProps.className ?? ""}`}
+                            columns={columns} dataSource={data.data} loading={data.loading}
                             rowKey={rowKey} rowSelection={selection.rowSelection} onSortChange={data.changeSort}/>;
     const paginationContent = pagination !== false && data.total > 0 ? (
         <nav className="ui-table-pagination" aria-label="表格分页">
@@ -1412,41 +1477,7 @@ const PageTableContent = <RecordType extends object = any>({ownerProps: props, t
                 {React.isValidElement(hero) ? hero : hero && <TableHero {...hero}/>}
                 {showToolbar && <TableToolbar
                     left={toolbar ? toolbar.left : undefined}
-                    search={searchConfig ? {
-                        ...searchConfig,
-                        value: searchValue,
-                        field: data.searchName,
-                        placeholder: searchConfig.placeholder || "搜索",
-                        onFieldChange: (field) => {
-                            window.clearTimeout(searchTimer.current);
-                            const maxLength = searchConfig.fields?.find((option) => option.value === field)?.maxLength ?? searchConfig.maxLength;
-                            const value = maxLength === undefined ? searchValue : searchValue.slice(0, maxLength);
-                            if (value !== searchValue) {
-                                if (searchConfig.value === undefined) setKeyword(value);
-                                searchConfig.onChange?.(value);
-                            }
-                            submittedSearch.current = value;
-                            data.search(value, field);
-                            searchConfig.onFieldChange?.(field);
-                            if (value.trim()) searchConfig.onSearch?.(value, field);
-                        },
-                        onChange: (value) => {
-                            if (searchConfig.value === undefined) setKeyword(value);
-                            searchConfig.onChange?.(value);
-                            if (!value.trim()) {
-                                window.clearTimeout(searchTimer.current);
-                                if (submittedSearch.current.trim()) searchCallback.current(value);
-                                else submittedSearch.current = value;
-                            }
-                        },
-                        onSearch: (value) => searchCallback.current(value),
-                        onBlur: (value) => {
-                            window.clearTimeout(searchTimer.current);
-                            if (value.trim() !== submittedSearch.current.trim()) searchCallback.current(value);
-                            else submittedSearch.current = value;
-                            searchConfig.onBlur?.(value);
-                        },
-                    } : undefined}
+                    search={searchProps}
                     refresh={refresh ? {loading: spinning, onClick: data.reload, ...(refresh === true ? {} : refresh)} : undefined}
                     extra={!hasContent && selectedKeys.length > 0 ? selectionAction : undefined}>
                     <TableCommands items={toolbarActions}/>
@@ -1490,4 +1521,4 @@ const PageTable = <RecordType extends object = any>(props: PageTableProps<Record
     );
 };
 
-export default forwardRef(PageTable) as <RecordType extends object = any>(props: PageTableProps<RecordType> & React.RefAttributes<PageTableRef<RecordType>>) => React.ReactElement;
+export default React.memo(forwardRef(PageTable)) as <RecordType extends object = any>(props: PageTableProps<RecordType> & React.RefAttributes<PageTableRef<RecordType>>) => React.ReactElement;

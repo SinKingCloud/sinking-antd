@@ -1,7 +1,6 @@
 // noinspection TypeScriptValidateTypes,JSAnnotator
 
 import React, {forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from "react";
-import {createStyles} from "antd-style";
 import {
     App,
     message as antdMessage,
@@ -31,6 +30,7 @@ import {
 } from "antd";
 import {DownOutlined, RedoOutlined, UpOutlined, QuestionCircleOutlined} from "@ant-design/icons";
 import dayjs from 'dayjs';
+import useStyles, {inlineStyles} from "./style";
 
 /**
  * ProTable 列配置接口
@@ -110,180 +110,25 @@ export interface ProTableRef {
     allSelectedRow: () => void; // 全选所有行
 }
 
-/**
- * 样式配置
- */
-const useStyles: any = createStyles(({token, isDarkMode}: any): any => {
-    const fontColor = isDarkMode ? "rgba(255,255,255,0.65)" : "rgba(0,0,0,0.65)";
-    const backgroundColor = isDarkMode ? "rgba(255, 255, 255, 0.1) !important" : "rgba(0, 0, 0, 0.05) !important";
-    const fontSize = 12;
-    const tableBorder = `${token?.lineWidth}px ${token?.lineType} ${token?.colorBorderSecondary}`;
-    const tableRadius = token?.borderRadius + "px !important";
-    const pagination = {
-        color: fontColor,
-        fontSize: fontSize,
-        ".ant-pagination-item-active": {
-            backgroundColor: "transparent !important"
-        },
-        ".ant-pagination-item": {
-            backgroundColor: "transparent !important",
-            "a": {
-                color: fontColor,
-            }
-        },
-        ".ant-pagination-options": {
-            display: "block",
-            ".ant-select": {
-                lineHeight: "calc(var(--ant-pagination-item-size-actual) - 2px)",
-                height: "var(--ant-pagination-item-size-actual)",
-                ".ant-select-content": {
-                    fontSize: fontSize,
-                    transition: "background-color 0.3s ease",
-                    color: fontColor,
-                    borderColor: "transparent !important",
-                    borderRadius: token?.borderRadius + "px !important",
-                },
-            },
-            ".ant-pagination-options-quick-jumper": {
-                "input": {
-                    fontSize: fontSize,
-                    color: fontColor,
-                    borderColor: "transparent",
-                    borderRadius: token?.borderRadius + "px !important",
-                    backgroundColor: backgroundColor,
-                },
-            }
-        },
-    }
-    const btn = {
-        fontSize: fontSize + "px",
-        height: "auto",
-        padding: "5px 10px",
-        borderRadius: token?.borderRadius + "px",
-    }
-    return {
-        formItem: {
-            marginBottom: "0 !important",
-        },
-        formItemLabel: {
-            ".ant-form-item-label": {
-                flex: "0 0 80px",
-            }
-        },
-        formItemBtn: {
-            ".ant-space-item>div": {
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-            },
-            ".ant-space-item>a": {
-                textDecoration: "none",
-            },
-        },
-        formButton: {
-            display: "flex",
-            justifyContent: "end",
-            alignItems: "end",
-        },
-        filter: {
-            boxShadow: "0 0px 10px 4px rgba(0, 0, 0, 0.05) !important",
-            backgroundColor: isDarkMode ? "rgba(255, 255, 255, 0.05)" : "rgba(255, 255, 255, 0.6)",
-            backdropFilter: "blur(8px)",
-        },
-        pageCard: {
-            ".ant-card-body": {
-                padding: 15,
-            },
-            ".ant-pagination ": pagination,
-        },
-        toolCard: {
-            fontSize: token?.fontSizeSM,
-            color: fontColor,
-            ".ant-card-body": {
-                padding: "12px 17px",
-                ".ant-col": {
-                    fontSize: fontSize,
-                    "a": {
-                        opacity: isDarkMode ? "1" : "0.8"
-                    }
-                }
-            },
-            "button": btn
-        },
-        tableCard: {
-            ".ant-card-head": {
-                padding: "10px 15px 0 15px",
-                minHeight: "42px",
-                borderBottom: "none",
-                ".ant-card-extra": {
-                    "button": btn,
-                }
-            },
-            ".ant-card-body": {
-                padding: "10px"
-            }
-        },
-        table: {
-            ".ant-table": {
-                borderRadius: tableRadius,
-            },
-            ".ant-table:not(.ant-table-bordered) > .ant-table-container": {
-                borderInline: tableBorder,
-            },
-            ".ant-table-container, .ant-table-content": {
-                borderRadius: tableRadius,
-            },
-            ".ant-table-thead": {
-                ".ant-table-cell": {
-                    padding: "10px !important",
-                    fontSize: token?.fontSize,
-                    color: fontColor
-                },
-            },
-            ".ant-table-tbody": {
-                ".ant-table-cell": {
-                    padding: "10px !important",
-                    fontSize: token?.fontSizeSM + 1,
-                    color: fontColor,
-                    ".ant-btn": {
-                        height: "25px",
-                        padding: "10px ",
-                        fontSize: token?.fontSizeSM,
-                    }
-                },
-                ".ant-typography": {
-                    fontSize: token?.fontSizeSM + 1,
-                    color: fontColor
-                },
-            },
-            ".ant-pagination ": {
-                ...pagination, ...{
-                    margin: "15px 15px 5px 15px !important"
-                }
-            },
-        }
-    };
-});
-
 const useContainerResponsive = (containerRef: React.RefObject<HTMLDivElement | null>) => {
-    const [breakpoint, setBreakpoint] = useState<number | null>(null);
+    const [columnsPerRow, setColumnsPerRow] = useState<number | null>(null);
     useEffect(() => {
         const container = containerRef.current;
         if (!container) return;
 
-        const getBreakpoint = (width: number) => width < 576 ? 0 : width < 768 ? 1 : width < 992 ? 2 : 3;
-        let currentBreakpoint = getBreakpoint(container.clientWidth);
+        const getCount = (width: number) => width < 576 ? 1 : width < 768 ? 2 : width < 992 ? 3 : 4;
+        let currentCount = getCount(container.clientWidth);
         let timeout: ReturnType<typeof setTimeout> | undefined;
-        setBreakpoint(currentBreakpoint);
+        setColumnsPerRow(currentCount);
 
         const handleResize = () => {
-            const nextBreakpoint = getBreakpoint(container.clientWidth);
+            const nextCount = getCount(container.clientWidth);
             clearTimeout(timeout);
             // 同一断点内的尺寸变化无需进入 React 更新队列。
-            if (nextBreakpoint === currentBreakpoint) return;
+            if (nextCount === currentCount) return;
             timeout = setTimeout(() => {
-                currentBreakpoint = nextBreakpoint;
-                setBreakpoint(nextBreakpoint);
+                currentCount = nextCount;
+                setColumnsPerRow(nextCount);
             }, 10);
         };
         const resizeObserver = new ResizeObserver(handleResize);
@@ -295,23 +140,152 @@ const useContainerResponsive = (containerRef: React.RefObject<HTMLDivElement | n
         };
     }, [containerRef]);
 
-    return useMemo(() => ({
-        xs: breakpoint === 0,
-        sm: breakpoint === 1,
-        md: breakpoint === 2,
-        lg: breakpoint === 3,
-        xl: breakpoint === 4,
-        xxl: breakpoint === 5,
-        mobile: breakpoint !== null && breakpoint < 3
-    }), [breakpoint]);
+    return columnsPerRow;
 };
 
-// 搜索折叠与固钉状态仅更新各自区域，避免让表格重新渲染。
-const SearchForm = React.memo(({renderItems, ...formProps}: React.ComponentProps<typeof Form> & {
-    renderItems: (collapsed: boolean, setCollapsed: React.Dispatch<React.SetStateAction<boolean>>) => React.ReactNode;
+// 避免工具栏、外部分页或容器断点变化触发所有列重新渲染。
+const MemoTable = React.memo<TableProps<any>>(Table);
+
+// 选行等操作也会触发表格 render，值和列配置相同时复用内置格式化结果。
+const FormattedCell = React.memo(({text, column}: {text: any; column: ProColumns}) => {
+    const {valueType, valueEnum, copyable, props} = column;
+    if (valueEnum && text !== undefined && text !== null) {
+        const enumItem = valueEnum[text];
+        if (enumItem) {
+            const {text: label, color} = enumItem;
+            if (color) return <Tag color={color} variant="filled" {...props}>{label}</Tag>;
+            return label;
+        }
+    }
+    let content: React.ReactNode;
+    switch (valueType) {
+        case 'date':
+            content = text ? dayjs(text).format('YYYY-MM-DD') : '-';
+            break;
+        case 'dateTime':
+            content = text ? dayjs(text).format('YYYY-MM-DD HH:mm:ss') : '-';
+            break;
+        case 'time':
+            content = text ? dayjs(text).format('HH:mm:ss') : '-';
+            break;
+        case 'percent':
+        case 'progress':
+            content = <Progress percent={Number(text) || 0} size="small" {...props} />;
+            break;
+        case 'rate':
+            content = <Rate disabled value={Number(text) || 0} {...props} />;
+            break;
+        case 'switch':
+            content = <Switch checked={!!text} disabled {...props} />;
+            break;
+        case 'digit':
+            content = typeof text === 'number' ? text.toLocaleString() : text;
+            break;
+        default:
+            content = text || '-';
+    }
+    if (copyable && text) {
+        return <Typography.Text copyable>
+            {content}
+        </Typography.Text>;
+    }
+    return content;
+});
+
+const renderSearchField = ({valueType, valueEnum, dataIndex, title, props}: ProColumns) => {
+    const label = title || dataIndex;
+    const placeholder = `请输入${label}`;
+    const style = inlineStyles.field;
+    if (valueEnum) {
+        return <Select placeholder={`请选择${label}`} allowClear {...props}>
+            {Object.entries(valueEnum).map(([key, value]) =>
+                <Select.Option key={key} value={key}>{value.text}</Select.Option>
+            )}
+        </Select>;
+    }
+    switch (valueType) {
+        case "date":
+        case "dateTime":
+            return <DatePicker showTime={valueType === "dateTime"} style={style} placeholder={placeholder} {...props}/>;
+        case "dateRange":
+        case "dateTimeRange":
+            return <DatePicker.RangePicker showTime={valueType === "dateTimeRange"} style={style} {...props}/>;
+        case "time":
+            return <TimePicker style={style} placeholder={placeholder} {...props}/>;
+        case "timeRange":
+            return <TimePicker.RangePicker style={style} {...props}/>;
+        case "digit":
+            return <InputNumber style={style} placeholder={placeholder} {...props}/>;
+        case "rate":
+            return <Rate allowHalf {...props}/>;
+        case "switch":
+            return <Switch {...props}/>;
+        case "percent":
+            return <InputNumber style={style} placeholder={placeholder} formatter={value => `${value}%`}
+                                parser={value => value!.replace('%', '')} {...props}/>;
+        case "progress":
+            return <InputNumber style={style} placeholder={placeholder} min={0} max={100} {...props}/>;
+        case "select":
+            return <Select placeholder={`请选择${label}`} allowClear {...props}/>;
+        default:
+            return <Input placeholder={placeholder} {...props}/>;
+    }
+};
+
+const SearchForm = React.memo(({columns, count, loading, styles, layout, ...formProps}: {
+    columns: ProColumns[];
+    count: number;
+    loading: boolean;
+    styles: ReturnType<typeof useStyles>["styles"];
+    layout: ProTableSearch["layout"];
+    form: FormInstance;
+    onFinish: (values: any) => void;
+    onReset: () => void;
 }) => {
     const [collapsed, setCollapsed] = useState(true);
-    return <Form {...formProps}>{renderItems(collapsed, setCollapsed)}</Form>;
+    // 仅重新排列字段，保留折叠项的表单值和校验状态。
+    const fields = useMemo(() => {
+        const items: React.ReactElement[] = [];
+        columns.forEach((column, index) => {
+            if (column.hideInSearch === true) return;
+            items.push(
+                <Form.Item key={`${index}:${String(column.dataIndex)}`} className={styles.formItem}
+                           label={column.title || column.dataIndex} labelAlign="right" colon
+                           tooltip={column.tip || undefined} name={column.dataIndex} {...column.formItemProps}>
+                    {renderSearchField(column)}
+                </Form.Item>
+            );
+        });
+        return items;
+    }, [columns, styles.formItem]);
+    const span = 24 / count;
+    const limit = Math.max(count - 1, 1);
+    const visible = collapsed ? Math.min(fields.length, limit) : fields.length;
+    const offset = (count - 1 - visible % count) * span;
+    const labelClass = layout === "horizontal" ? styles.formItemLabel : "";
+
+    return <Form layout={layout} {...formProps}>
+        <Row gutter={[20, 20]}>
+            {fields.map((item, index) =>
+                <Col key={item.key} span={span} style={index < visible ? inlineStyles.visible : inlineStyles.hidden} className={labelClass}>
+                    {item}
+                </Col>
+            )}
+            <Col span={span} offset={offset} className={styles.formButton}>
+                <Form.Item className={styles.formItem}>
+                    <Space align="center" size={16} className={styles.formItemBtn}>
+                        <div>
+                            <Button htmlType="reset">重置</Button>
+                            <Button type="primary" htmlType="submit" loading={loading}>查询</Button>
+                        </div>
+                        {fields.length > limit && <a onClick={() => setCollapsed(!collapsed)}>
+                            {collapsed ? <>展开 <DownOutlined/></> : <>收起 <UpOutlined/></>}
+                        </a>}
+                    </Space>
+                </Form.Item>
+            </Col>
+        </Row>
+    </Form>;
 });
 
 const AffixCard = ({affix, filterClassName, offsetTop, offsetBottom, className, ...cardProps}: React.ComponentProps<typeof Card> & {
@@ -326,130 +300,83 @@ const AffixCard = ({affix, filterClassName, offsetTop, offsetBottom, className, 
     return affix ? <Affix offsetTop={offsetTop} offsetBottom={offsetBottom} onChange={onAffixChange}>{content}</Affix> : content;
 };
 
+const tableDefaults = {
+    columns: [] as ProColumns[],
+    scroll: {x: true},
+    virtualScroll: {x: true, y: 500},
+} as const;
+
 const ProTableContent = ({ownerProps: props, tableRef: ref, styles}: {
     ownerProps: ProTableProps;
     tableRef: React.ForwardedRef<ProTableRef>;
     styles: ReturnType<typeof useStyles>["styles"];
 }) => {
-    const app = App.useApp();
-    const message = typeof app.message?.error === "function" ? app.message : antdMessage;
-    const defaults = useMemo(() => ({
-        columns: [] as ProColumns[],
-        tableProps: {} as TableProps<any>,
-        paginationProps: {} as PaginationProps,
-        search: {} as ProTableSearch,
-    }), []);
-
-    const containerRef = useRef<HTMLDivElement>(null);
-    const device = useContainerResponsive(containerRef);
-    const requestRef = useRef<any>(null);
-    const requestVersion = useRef(0);
     const {
-        title = undefined, // 表格标题
-        extra = undefined, // 表格额外内容
-        extraRefreshBtn, // 是否显示刷新按钮
-        rowKey = "id", // 行的唯一标识
-        columns = defaults.columns, // 列配置
-        tableProps = defaults.tableProps, // 表格属性
-        pageHidden = false, // 是否隐藏分页
-        pageInTable = false, // 是否在表格中显示分页
-        paginationProps = defaults.paginationProps, // 分页属性
-        defaultPage = 1,//默认分页
-        defaultPageSize = 10,//默认分页容量
-        search = defaults.search as any, // 搜索表单配置
-        request = undefined, // 请求函数
-        rowSelection = false as any, // 多选配置
-        selectionAffix = false, // 是否固定多选操作栏
-        paginationAffix = false, // 是否固定底部分页栏
-        virtual = false, // 是否启用虚拟滚动
+        title, extra, extraRefreshBtn, rowKey = "id", columns = tableDefaults.columns, tableProps = {},
+        pageHidden = false, pageInTable = false, paginationProps, defaultPage = 1, defaultPageSize = 10,
+        search = true, request, rowSelection = false, selectionAffix = false, paginationAffix = false, virtual = false,
     } = props;
+    const layout = typeof search === "object" ? search?.layout : undefined;
+    const selection = typeof rowSelection === "object" ? rowSelection : undefined;
+    const containerRef = useRef<HTMLDivElement>(null);
+    const columnsPerRow = useContainerResponsive(containerRef);
 
     const [form] = Form.useForm();
-    const [data, setData] = useState([]);
-    const [loading, setLoading] = useState(true);
+    const [data, setData] = useState<any[]>([]);
+    const [loading, setLoading] = useState(Boolean(request));
     const [params, setParams] = useState({});
     const [sort, setSort] = useState({});
     const [page, setPage] = useState(defaultPage);
     const [pageSize, setPageSize] = useState(defaultPageSize);
     const [total, setTotal] = useState(0);
 
-    const formatValues = useCallback((values: any) => {
-        const transformedValues: any = {...values};
-        Object.keys(transformedValues).forEach((key) => {
-            if (!transformedValues[key]) {
-                delete transformedValues[key]
-            }
-        });
-        columns.forEach((column: ProColumns) => {
-            const {dataIndex, transform, valueType} = column;
-            const value = values[dataIndex as string];
-            if (value !== undefined && value !== null && value !== '') {
-                if (transform) {
-                    const transformed = transform?.(value);
-                    if (typeof transformed === 'object' && transformed !== null) {
-                        Object.assign(transformedValues, transformed);
-                        delete transformedValues[column?.dataIndex]
-                    } else {
-                        transformedValues[dataIndex as string] = transformed;
-                    }
-                } else {
-                    // 根据 valueType 进行默认转换
-                    switch (valueType) {
-                        case 'dateRange':
-                        case 'dateTimeRange':
-                        case 'timeRange':
-                            if (Array.isArray(value) && value.length === 2) {
-                                // 统一使用 YYYY-MM-DD HH:mm:ss 格式
-                                const formatStr = 'YYYY-MM-DD HH:mm:ss';
-                                transformedValues[`${dataIndex}_start`] = value[0]?.format ? value[0].format(formatStr) : value[0];
-                                transformedValues[`${dataIndex}_end`] = value[1]?.format ? value[1].format(formatStr) : value[1];
-                            }
-                            break;
-                        case 'date':
-                            // 日期类型也使用完整的时间格式，时分秒为 00:00:00
-                            transformedValues[dataIndex as string] = value?.format ? value.format('YYYY-MM-DD 00:00:00') : value;
-                            break;
-                        case 'dateTime':
-                            transformedValues[dataIndex as string] = value?.format ? value.format('YYYY-MM-DD HH:mm:ss') : value;
-                            break;
-                        case 'time':
-                            // 时间类型使用当天日期 + 时间
-                            if (value?.format) {
-                                const today = dayjs().format('YYYY-MM-DD');
-                                transformedValues[dataIndex as string] = `${today} ${value.format('HH:mm:ss')}`;
-                            } else {
-                                transformedValues[dataIndex as string] = value;
-                            }
-                            break;
-                        case 'switch':
-                            // Switch 组件返回 boolean，可能需要转换为 0/1
-                            transformedValues[dataIndex as string] = value;
-                            break;
-                        default:
-                            transformedValues[dataIndex as string] = value;
-                    }
-                }
-            } else if (value === false && valueType === 'switch') {
-                // 特殊处理 switch 类型的 false 值
-                if (transform) {
-                    const transformed = transform(value);
-                    if (typeof transformed === 'object' && transformed !== null) {
-                        Object.assign(transformedValues, transformed);
-                    } else {
-                        transformedValues[dataIndex as string] = transformed;
-                    }
-                } else {
-                    transformedValues[dataIndex as string] = value;
-                }
-            }
-        });
-        return transformedValues;
-    }, [columns]);
-
     const onFinish = useCallback((values: any) => {
+        const params = {...values};
+        for (const key of Object.keys(params)) {
+            if (!params[key]) delete params[key];
+        }
+        for (const {dataIndex, transform, valueType} of columns) {
+            const key = dataIndex as string;
+            const value = values[key];
+            if (value === undefined || value === null || value === "") continue;
+
+            if (transform) {
+                const result = transform(value);
+                if (result && typeof result === "object") {
+                    Object.assign(params, result);
+                    delete params[key];
+                } else {
+                    params[key] = result;
+                }
+                continue;
+            }
+            switch (valueType) {
+                case "dateRange":
+                case "dateTimeRange":
+                case "timeRange":
+                    if (Array.isArray(value) && value.length === 2) {
+                        const [start, end] = value;
+                        const format = "YYYY-MM-DD HH:mm:ss";
+                        params[`${key}_start`] = start?.format ? start.format(format) : start;
+                        params[`${key}_end`] = end?.format ? end.format(format) : end;
+                    }
+                    break;
+                case "date":
+                    params[key] = value?.format ? value.format("YYYY-MM-DD 00:00:00") : value;
+                    break;
+                case "dateTime":
+                    params[key] = value?.format ? value.format("YYYY-MM-DD HH:mm:ss") : value;
+                    break;
+                case "time":
+                    params[key] = value?.format ? `${dayjs().format("YYYY-MM-DD")} ${value.format("HH:mm:ss")}` : value;
+                    break;
+                default:
+                    params[key] = value;
+            }
+        }
         setPage(1);
-        setParams(formatValues(values));
-    }, [formatValues]);
+        setParams(params);
+    }, [columns]);
 
     const onReset = useCallback(() => {
         if ((params && Object.keys(params).length > 0) || page > 1) {
@@ -459,566 +386,241 @@ const ProTableContent = ({ownerProps: props, tableRef: ref, styles}: {
         }
     }, [params, page, form]);
 
-    const getSearchFormItem = useCallback((collapsed: boolean, setCollapsed: React.Dispatch<React.SetStateAction<boolean>>) => {
-        let elements: any[] = [];
-        let sum = 0;
-        let sumAll = 0;
-        let skip = 1;
-        let span = 24;
-        if (device.xl || device.xxl || device.lg) {
-            skip = 3;
-            span = 6;
-        } else if (device.md) {
-            skip = 2;
-            span = 8;
-        } else if (device.sm) {
-            skip = 1;
-            span = 12;
+    const tableColumns = useMemo(() => {
+        const visible: ProColumns[] = [];
+        for (const column of columns) {
+            if (column.hideInTable === true) continue;
+            const {tip, title, valueType, copyable, valueEnum} = column;
+            const item = {...column};
+            if (!item.render) {
+                const formatted = copyable || valueEnum || (valueType && valueType !== "text");
+                item.render = formatted ? text => <FormattedCell text={text} column={column}/> : text => text || '-';
+            }
+            if (tip && typeof title === "string") {
+                item.title = () => <Space size="small">
+                    {title}
+                    <Tooltip title={tip}><QuestionCircleOutlined/></Tooltip>
+                </Space>;
+            }
+            visible.push(item);
         }
-        // 根据 valueType 渲染不同的表单组件
-        const renderFormField = (column: ProColumns) => {
-            const {valueType, valueEnum, dataIndex, title, props = {}} = column;
-            const placeholder = `请输入${title || dataIndex}`;
+        return visible;
+    }, [columns]);
 
-            // 如果有枚举值，渲染 Select
-            if (valueEnum) {
-                return (
-                    <Select placeholder={`请选择${title || dataIndex}`} allowClear {...props}>
-                        {Object.entries(valueEnum).map(([key, value]) => (
-                            <Select.Option key={key} value={key}>
-                                {value.text}
-                            </Select.Option>
-                        ))}
-                    </Select>
-                );
-            }
-            switch (valueType) {
-                case 'date':
-                    return <DatePicker style={{width: '100%'}} placeholder={placeholder} {...props} />;
-                case 'dateTime':
-                    return <DatePicker showTime style={{width: '100%'}} placeholder={placeholder} {...props} />;
-                case 'dateRange':
-                    return <DatePicker.RangePicker style={{width: '100%'}} {...props} />;
-                case 'dateTimeRange':
-                    return <DatePicker.RangePicker showTime style={{width: '100%'}} {...props} />;
-                case 'time':
-                    return <TimePicker style={{width: '100%'}} placeholder={placeholder} {...props} />;
-                case 'timeRange':
-                    return <TimePicker.RangePicker style={{width: '100%'}} {...props} />;
-                case 'digit':
-                    return <InputNumber style={{width: '100%'}} placeholder={placeholder} {...props} />;
-                case 'rate':
-                    return <Rate allowHalf {...props} />;
-                case 'switch':
-                    return <Switch {...props} />;
-                case 'percent':
-                    return (
-                        <InputNumber
-                            style={{width: '100%'}}
-                            placeholder={placeholder}
-                            formatter={value => `${value}%`}
-                            parser={value => value!.replace('%', '')}
-                            {...props}
-                        />
-                    );
-                case 'progress':
-                    return (
-                        <InputNumber
-                            style={{width: '100%'}}
-                            placeholder={placeholder}
-                            min={0}
-                            max={100}
-                            {...props}
-                        />
-                    );
-                case 'select':
-                    return <Select placeholder={`请选择${title || dataIndex}`} allowClear {...props} />;
-                default:
-                    return <Input placeholder={placeholder} {...props} />;
-            }
-        };
-        let hide = false;
-        columns.forEach((column: ProColumns, index) => {
-            if (column?.hideInSearch === true) {
-                return;
-            }
-            if (!hide) {
-                sumAll++;
-            }
-            if (skip > 0 && collapsed && sum >= skip) {
-                hide = true
-            }
-            if (!hide) {
-                sum++;
-            }
-            const {formItemProps = {}} = column;
-            elements.push(<Col span={span} style={{display: hide ? "none" : "block"}} key={column?.dataIndex + index}
-                               className={search?.layout && search?.layout != "vertical" ? " " + styles.formItemLabel : ""}>
-                <Form.Item
-                    className={styles.formItem}
-                    label={column?.title || column?.dataIndex}
-                    labelAlign={"right"}
-                    colon={true}
-                    tooltip={column?.tip || undefined}
-                    name={column?.dataIndex}
-                    {...formItemProps}>
-                    {renderFormField(column)}
-                </Form.Item>
-            </Col>)
-        })
-        let offset = 0;
-        if (device.xl || device.xxl || device.lg) {
-            if (sum <= 3) {
-                offset = (4 - sum - 1) * 6;
-            } else {
-                offset = sum % 4;
-                if (offset <= 0) {
-                    offset = 18
-                } else {
-                    offset = 24 - (offset + 1) * 6;
-                }
-            }
-        } else if (device.md) {
-            if (sum <= 2) {
-                offset = (3 - sum - 1) * 8;
-            } else {
-                offset = sum % 3;
-                if (offset <= 0) {
-                    offset = 16
-                } else {
-                    offset = 24 - (offset + 1) * 8;
-                }
-            }
-        } else if (device.sm) {
-            if (sum <= 1) {
-                offset = (2 - sum - 1) * 12;
-            } else {
-                offset = sum % 2;
-                if (offset <= 0) {
-                    offset = 12
-                } else {
-                    offset = 24 - (offset + 1) * 12;
-                }
-            }
-        } else if (device.xs) {
-            offset = 0
-        }
-        if (offset <= 0) {
-            offset = 0
-        }
-        elements.push(<Col span={span} key={"action" + (sum + 2)} offset={offset}
-                           className={styles.formButton}>
-            <Form.Item className={styles.formItem}>
-                <Space align={"center"} size={16} className={styles.formItemBtn}>
-                    <div>
-                        <Button htmlType="reset">
-                            重置
-                        </Button>
-                        <Button type="primary" htmlType="submit" loading={loading}>
-                            查询
-                        </Button>
-                    </div>
-                    {sumAll > skip &&
-                        <a onClick={() => setCollapsed(!collapsed)}>
-                            {collapsed ? <>展开 <DownOutlined/></> : <>收起 <UpOutlined/></>}
-                        </a>}
-                </Space>
-            </Form.Item>
-        </Col>)
-        return <Row gutter={[20, 20]}>
-            {elements}
-        </Row>;
-    }, [columns, device, loading, search, styles, props]);
-
-    // 使用 useCallback 缓存 renderTableCell 函数
-    const renderTableCell = useCallback((text: any, record: any, column: ProColumns) => {
-        const {valueType, valueEnum, copyable, props = {}} = column;
-        if (valueEnum && text !== undefined && text !== null) {
-            const enumItem = valueEnum[text];
-            if (enumItem) {
-                const {text: label, color} = enumItem;
-                if (color) {
-                    const colorMap: Record<string, string> = {
-                        success: 'success',
-                        warning: 'warning',
-                        error: 'error',
-                        default: 'default',
-                        processing: 'processing'
-                    };
-                    return <Tag color={colorMap[color] || color || "default"}
-                                variant={"filled"} {...props}>{label}</Tag>;
-                }
-                return label;
-            }
-        }
-        let content: React.ReactNode;
-        switch (valueType) {
-            case 'date':
-                content = text ? dayjs(text).format('YYYY-MM-DD') : '-';
-                break;
-            case 'dateTime':
-                content = text ? dayjs(text).format('YYYY-MM-DD HH:mm:ss') : '-';
-                break;
-            case 'time':
-                content = text ? dayjs(text).format('HH:mm:ss') : '-';
-                break;
-            case 'percent':
-                content = <Progress percent={Number(text) || 0} size="small" {...props} />;
-                break;
-            case 'progress':
-                content = <Progress percent={Number(text) || 0} size="small" {...props} />;
-                break;
-            case 'rate':
-                content = <Rate disabled value={Number(text) || 0} {...props} />;
-                break;
-            case 'switch':
-                content = <Switch checked={!!text} disabled {...props} />;
-                break;
-            case 'digit':
-                content = typeof text === 'number' ? text.toLocaleString() : text;
-                break;
-            default:
-                content = text || '-';
-        }
-        if (copyable && text) {
-            return <Typography.Text copyable>
-                {content}
-            </Typography.Text>;
-        }
-        return content;
-    }, []);
-
-    const getTableColumns = useMemo(() => {
-        const list: any[] = [];
-        columns.forEach((column: ProColumns) => {
-            if (column?.hideInTable === true) return;
-            const newColumn: ProColumns = {
-                ...column,
-                // 使用稳定的 render 函数引用
-                render: column.render || ((text: any, record: any) => {
-                    return renderTableCell(text, record, column);
-                })
-            };
-            if (column.tip && typeof column.title === 'string') {
-                const originalTitle = column.title;
-                newColumn.title = () => (
-                    <Space size={"small"}>
-                        {originalTitle}
-                        <Tooltip title={column.tip}>
-                            <QuestionCircleOutlined/>
-                        </Tooltip>
-                    </Space>
-                );
-            }
-            list.push(newColumn);
-        });
-        return list;
-    }, [columns, renderTableCell]);
-
-    requestRef.current = request;
+    // 使用最新请求函数，避免父组件更新回调引用时重复拉取数据。
+    const app = App.useApp();
+    const message = typeof app.message?.error === "function" ? app.message : antdMessage;
+    const requestVersion = useRef(0);
+    const latest = useRef({request, message});
+    latest.current = {request, message};
     const hasRequest = Boolean(request);
 
     const requestData = useCallback(() => {
         const version = ++requestVersion.current;
-        const currentRequest = requestRef.current;
+        const currentRequest = latest.current.request;
         if (!currentRequest) {
             setLoading(false);
             return;
         }
         setLoading(true);
-        const param: any = {...params};
-        param.current = page;
-        param.pageSize = pageSize;
-        const sorter = {...sort};
         void (async () => {
             try {
-                const res = await currentRequest(param, sorter);
-                if (version !== requestVersion.current) return;
-                if (res?.success) {
-                    setData(res?.data || []);
-                    setTotal(res?.total || 0);
-                }
+                const res = await currentRequest({...params, current: page, pageSize}, {...sort});
+                if (version !== requestVersion.current || !res?.success) return;
+                setData(res.data || []);
+                setTotal(res.total || 0);
             } catch (reason) {
                 if (version !== requestVersion.current) return;
-                const error = reason instanceof Error ? reason : new Error("获取列表失败");
-                message.error(error.message);
+                latest.current.message.error(reason instanceof Error ? reason.message : "获取列表失败");
             } finally {
                 if (version === requestVersion.current) setLoading(false);
             }
         })();
-    }, [params, page, pageSize, sort, message]);
+    }, [params, page, pageSize, sort]);
 
     useEffect(() => {
         requestData();
         return () => { requestVersion.current += 1; };
     }, [requestData, hasRequest]);
 
-    const getTableExtra = useMemo(() => {
-        if (!extraRefreshBtn && !extra) {
-            return false;
-        }
+    const tableExtra = useMemo(() => {
+        if (!extraRefreshBtn && !extra) return false;
         return <Space>
             {extra}
-            {extraRefreshBtn &&
-                <Button color="default" style={{
-                    fontSize: "15px",
-                    opacity: "0.7",
-                }} variant="link"
-                        icon={<RedoOutlined rotate={260}/>}
-                        onClick={requestData}/>}
-        </Space>
+            {extraRefreshBtn && <Button color="default" variant="link" style={inlineStyles.refresh}
+                                        icon={<RedoOutlined rotate={260}/>} onClick={requestData}/>}
+        </Space>;
     }, [extraRefreshBtn, extra, requestData]);
 
-    const [selectedRowKeys, setSelectedRowKeys] = useState<React.Key[]>([]);
-    const [selectedRows, setSelectedRows] = useState<any[]>([]);
+    const [{selectedRowKeys, selectedRows}, setSelection] = useState<{
+        selectedRowKeys: React.Key[];
+        selectedRows: any[];
+    }>({selectedRowKeys: [], selectedRows: []});
+
+    const handleSelectChange = useCallback((keys: React.Key[], rows: any[]) => {
+        setSelection(prev => {
+            if (prev.selectedRowKeys.length === keys.length && prev.selectedRows.length === rows.length &&
+                keys.every((key, index) => key === prev.selectedRowKeys[index]) &&
+                rows.every((row, index) => row === prev.selectedRows[index])) return prev;
+            return {selectedRowKeys: keys, selectedRows: rows};
+        });
+        selection?.onChange?.(keys, rows);
+    }, [selection]);
 
     const clearSelectedRow = useCallback(() => {
-        setSelectedRowKeys([]);
-        setSelectedRows([]);
-        if (rowSelection && typeof rowSelection === 'object' && rowSelection.onChange) {
-            rowSelection.onChange([], []);
-        }
-    }, [rowSelection]);
+        handleSelectChange([], []);
+    }, [handleSelectChange]);
 
     const invertSelectedRow = useCallback(() => {
-        const selectedKeys = new Set(selectedRowKeys);
-        const newSelectedRows = data.filter(item => !selectedKeys.has(item[rowKey]));
-        const newSelectedKeys = newSelectedRows.map(item => item[rowKey]);
-        setSelectedRowKeys(newSelectedKeys);
-        setSelectedRows(newSelectedRows);
-        if (rowSelection && typeof rowSelection === 'object' && rowSelection.onChange) {
-            rowSelection.onChange(newSelectedKeys, newSelectedRows);
+        const selected = new Set(selectedRowKeys);
+        const keys: React.Key[] = [];
+        const rows: any[] = [];
+        for (const row of data) {
+            const key = row[rowKey];
+            if (selected.has(key)) continue;
+            keys.push(key);
+            rows.push(row);
         }
-    }, [data, rowKey, selectedRowKeys, rowSelection]);
+        handleSelectChange(keys, rows);
+    }, [data, rowKey, selectedRowKeys, handleSelectChange]);
 
     const allSelectedRow = useCallback(() => {
-        const allKeys = data.map(item => item[rowKey]);
-        setSelectedRowKeys(allKeys);
-        setSelectedRows(data);
-        if (rowSelection && typeof rowSelection === 'object' && rowSelection.onChange) {
-            rowSelection.onChange(allKeys, data);
-        }
-    }, [data, rowKey, rowSelection]);
+        handleSelectChange(data.map(item => item[rowKey]), data);
+    }, [data, rowKey, handleSelectChange]);
 
-    const handleSelectChange = useCallback((newSelectedRowKeys: React.Key[], newSelectedRows: any[]) => {
-        setSelectedRowKeys(newSelectedRowKeys);
-        setSelectedRows(newSelectedRows);
-        if (rowSelection && typeof rowSelection === 'object' && rowSelection?.onChange) {
-            rowSelection?.onChange(newSelectedRowKeys, newSelectedRows);
-        }
-    }, [rowSelection]);
-
-    const handleSelect = useCallback((record: any, selected: boolean, selectedRows: any[]) => {
-        if (rowSelection && typeof rowSelection === 'object' && rowSelection?.onSelect) {
-            rowSelection?.onSelect(record, selected, selectedRows);
-        }
-    }, [rowSelection]);
-
-    const handleSelectAll = useCallback((selected: boolean, selectedRows: any[], changeRows: any[]) => {
-        if (rowSelection && typeof rowSelection === 'object' && rowSelection?.onSelectAll) {
-            rowSelection?.onSelectAll(selected, selectedRows, changeRows);
-        }
-    }, [rowSelection]);
-
-    const handleSelectInvert = useCallback((selectedRowKeys: React.Key[]) => {
-        if (rowSelection && typeof rowSelection === 'object' && rowSelection?.onSelectInvert) {
-            rowSelection?.onSelectInvert(selectedRowKeys);
-        }
-    }, [rowSelection]);
-
-    const getRowSelection = useMemo((): any => {
-        if (rowSelection === false) {
-            return undefined;
-        }
-        const select = {
-            selectedRowKeys: rowSelection?.selectedRowKeys || selectedRowKeys,
-            onChange: handleSelectChange,
-            onSelect: handleSelect,
-            onSelectAll: handleSelectAll,
-            onSelectInvert: handleSelectInvert,
-        }
+    const tableSelection = useMemo<TableProps<any>["rowSelection"]>(() => {
+        if (rowSelection === false) return undefined;
         return {
-            ...{
-                align: rowSelection?.align || "center",
-                columnWidth: rowSelection?.columnWidth || 50,
-                fixed: rowSelection?.fixed || false,
-                selections: [
-                    {
-                        key: 'all',
-                        text: '全部选中',
-                        onSelect: allSelectedRow
-                    },
-                    {
-                        key: 'invert',
-                        text: '反向选中',
-                        onSelect: invertSelectedRow
-                    },
-                    {
-                        key: 'clear',
-                        text: '清空选中',
-                        onSelect: clearSelectedRow
-                    }
-                ]
-            }, ...rowSelection, ...select
-        }
-    }, [rowSelection, selectedRowKeys, handleSelectChange, handleSelect, handleSelectAll, handleSelectInvert, allSelectedRow, invertSelectedRow, clearSelectedRow]);
+            columnWidth: 50,
+            fixed: false,
+            selections: [
+                {key: 'all', text: '全部选中', onSelect: allSelectedRow},
+                {key: 'invert', text: '反向选中', onSelect: invertSelectedRow},
+                {key: 'clear', text: '清空选中', onSelect: clearSelectedRow}
+            ],
+            ...selection,
+            align: (selection?.align ?? "center") as NonNullable<TableProps<any>["rowSelection"]>["align"],
+            selectedRowKeys: selection?.selectedRowKeys || selectedRowKeys,
+            onChange: handleSelectChange,
+            onSelect: (record, selected, rows) => selection?.onSelect?.(record, selected, rows),
+            onSelectAll: (selected, rows, changed) => selection?.onSelectAll?.(selected, rows, changed),
+            onSelectInvert: keys => selection?.onSelectInvert?.(keys),
+        };
+    }, [rowSelection, selection, selectedRowKeys, handleSelectChange, allSelectedRow, invertSelectedRow, clearSelectedRow]);
 
     const setSelectedRowKey = useCallback((keys: React.Key[]) => {
-        setSelectedRowKeys(keys);
-        const selectedKeys = new Set(keys);
-        const rows = data.filter(item => selectedKeys.has(item[rowKey]));
-        setSelectedRows(rows);
-        if (rowSelection && typeof rowSelection === 'object' && rowSelection.onChange) {
-            rowSelection.onChange(keys, rows);
-        }
-    }, [data, rowKey, rowSelection]);
-    /**
-     * 方法挂载
-     */
+        const selected = new Set(keys);
+        handleSelectChange(keys, data.filter(item => selected.has(item[rowKey])));
+    }, [data, rowKey, handleSelectChange]);
+
     useImperativeHandle(ref, () => ({
         searchForm: form,
         refreshTableData: requestData,
         resetTableData: onReset,
-        getTableData: () => {
-            return {
-                data, page, pageSize, sort, total
-            }
-        },
+        getTableData: () => ({data, page, pageSize, sort, total}),
         getSelectedRowKeys: () => selectedRowKeys,
         getSelectedRows: () => selectedRows,
         setSelectedRowKeys: setSelectedRowKey,
         clearSelectedRows: clearSelectedRow,
         invertSelectedRow: invertSelectedRow,
         allSelectedRow: allSelectedRow
-    }));
+    }), [form, requestData, onReset, data, page, pageSize, sort, total, selectedRowKeys, selectedRows,
+        setSelectedRowKey, clearSelectedRow, invertSelectedRow, allSelectedRow]);
 
-    const renderSelectionBar = useCallback(() => {
-        if ((selectedRowKeys?.length || 0) <= 0) return null;
-        const content = (
-            <AffixCard
-                affix={selectionAffix}
-                offsetTop={5}
-                filterClassName={styles.filter}
-                className={styles.toolCard}
-                variant={"borderless"}>
+    const selectionBar = useMemo(() => {
+        if (!selectedRowKeys.length || selection?.hideExtra === true) return null;
+        const left = typeof selection?.leftExtra === "function" ? selection.leftExtra(selectedRowKeys, selectedRows) :
+            selection?.leftExtra || <>已选择 {selectedRowKeys.length} 项 <a onClick={clearSelectedRow}>取消选择</a></>;
+        const right = typeof selection?.rightExtra === "function" ? selection.rightExtra(selectedRowKeys, selectedRows) :
+            selection?.rightExtra;
+
+        return <Col span={24}>
+            <AffixCard affix={selectionAffix} offsetTop={5} filterClassName={styles.filter}
+                       className={styles.toolCard} variant="borderless">
                 <Row justify="space-between" align="middle">
-                    <Col>
-                        {(typeof rowSelection?.leftExtra === "function" && rowSelection?.leftExtra?.(selectedRowKeys, selectedRows)) || rowSelection?.leftExtra || <>已选择 {selectedRowKeys?.length} 项 <a
-                            onClick={clearSelectedRow}>取消选择</a></>}
-                    </Col>
-                    <Col>
-                        <Space>
-                            {(typeof rowSelection?.rightExtra === "function" && rowSelection?.rightExtra?.(selectedRowKeys, selectedRows)) || rowSelection?.rightExtra}
-                        </Space>
-                    </Col>
+                    <Col>{left}</Col>
+                    <Col><Space>{right}</Space></Col>
                 </Row>
             </AffixCard>
-        );
-        if (rowSelection?.hideExtra === true) {
-            return false;
-        }
-        return <Col span={(selectedRowKeys?.length || 0) <= 0 ? 0 : 24}>
-            {content}
         </Col>;
-    }, [selectedRowKeys, selectedRows, rowSelection, selectionAffix, styles, clearSelectedRow]);
+    }, [selectedRowKeys, selectedRows, selection, selectionAffix, styles.filter, styles.toolCard, clearSelectedRow]);
 
     const onPageChange = useCallback((page: number, pageSize: number) => {
         setPage(page);
         setPageSize(pageSize);
     }, []);
-    const smallPagination = device.xs || device.sm;
+    const smallPagination = columnsPerRow !== null && columnsPerRow < 3;
     const showPaginationTotal = useCallback((total: number, range: [number, number]) => smallPagination ? false : `第 ${range[0]}-${range[1]} 条 / 共 ${total} 条`, [smallPagination]);
     const onTableChange = useCallback((_: any, filters: any, sorter: any) => {
         if (Object.keys(filters).length > 0) {
             setParams(prev => ({...prev, ...filters}));
         }
         if (Object.keys(sorter).length > 0 && sorter?.field) {
-            let temp: any = {};
-            temp[sorter?.field] = sorter?.order;
-            setSort(temp);
+            setSort({[sorter.field]: sorter.order});
         }
     }, []);
 
-    const renderPagination = useCallback(() => {
-        if (pageHidden || pageInTable || total <= 0) return null;
-        return (
+    const pagination = useMemo<PaginationProps | false>(() => {
+        if (pageHidden || (!pageInTable && total <= 0)) return false;
+        const responsive = {showTotal: showPaginationTotal, showQuickJumper: !smallPagination};
+        return {
+            pageSizeOptions: [10, 20, 50, 100],
+            ...responsive,
+            ...paginationProps,
+            ...(pageInTable && responsive),
+            showSizeChanger: {showSearch: false, variant: "filled", size: "small"},
+            showLessItems: true,
+            size: "small",
+            current: page,
+            pageSize,
+            total,
+            onChange: onPageChange,
+        };
+    }, [pageHidden, pageInTable, total, page, pageSize, paginationProps, smallPagination, showPaginationTotal, onPageChange]);
+
+    const paginationBar = useMemo(() => {
+        if (pageInTable || !pagination) return null;
+        return <Col span={24}>
             <AffixCard
                 affix={paginationAffix}
                 offsetBottom={5}
                 filterClassName={styles.filter}
                 className={styles.pageCard}
-                variant={"borderless"}>
-                <Pagination
-                    align="center"
-                    showTotal={showPaginationTotal}
-                    showQuickJumper={!smallPagination}
-                    pageSizeOptions={[10, 20, 50, 100]}
-                    {...paginationProps}
-                    showSizeChanger={{
-                        showSearch: false,
-                        variant: "filled",
-                        size: "small",
-                    }}
-                    showLessItems={true}
-                    size={"small"}
-                    current={page}
-                    pageSize={pageSize}
-                    total={total}
-                    onChange={onPageChange}
-                />
+                variant="borderless">
+                <Pagination align="center" {...pagination}/>
             </AffixCard>
-        );
-    }, [pageHidden, pageInTable, total, page, pageSize, paginationProps, smallPagination, showPaginationTotal, paginationAffix, styles, onPageChange]);
+        </Col>;
+    }, [pageInTable, pagination, paginationAffix, styles.filter, styles.pageCard]);
 
     return (
         <Row gutter={[15, 15]} ref={containerRef}>
             <Col span={!search ? 0 : 24}>
                 <Card variant={"borderless"}>
-                    <SearchForm layout={search?.layout || "vertical"} form={form} onReset={onReset}
-                                onFinish={onFinish} renderItems={getSearchFormItem}/>
+                    <SearchForm columns={columns} count={columnsPerRow ?? 1} loading={loading} styles={styles}
+                                layout={layout || "vertical"} form={form} onReset={onReset} onFinish={onFinish}/>
                 </Card>
             </Col>
 
-            {renderSelectionBar()}
+            {selectionBar}
             <Col span={24}>
-                <Card title={title} extra={getTableExtra} className={styles.tableCard} variant={"borderless"}>
-                    <Table
+                <Card title={title} extra={tableExtra} className={styles.tableCard} variant="borderless">
+                    <MemoTable
                         rowKey={rowKey}
                         className={styles.table}
-                        style={{whiteSpace: "nowrap"}}
-                        scroll={{x: true, y: virtual ? 500 : undefined}}
+                        style={inlineStyles.table}
+                        scroll={virtual ? tableDefaults.virtualScroll : tableDefaults.scroll}
                         virtual={virtual}
                         {...tableProps}
-                        rowSelection={getRowSelection}
-                        pagination={!pageHidden && pageInTable ? {
-                            ...{
-                                pageSizeOptions: [10, 20, 50, 100],
-                            }, ...paginationProps, ...{
-                                current: page,
-                                pageSize: pageSize,
-                                total: total,
-                                size: "small",
-                                showSizeChanger: {
-                                    showSearch: false,
-                                    variant: "filled",
-                                    size: "small",
-                                },
-                                showQuickJumper: !smallPagination,
-                                showLessItems: true,
-                                showTotal: showPaginationTotal,
-                                onChange: onPageChange
-                            } as any
-                        } : false}
+                        rowSelection={tableSelection}
+                        pagination={pageInTable && pagination}
                         size={"small"}
-                        columns={getTableColumns as any}
+                        columns={tableColumns}
                         dataSource={data}
                         loading={loading}
                         onChange={onTableChange}/>
                 </Card>
             </Col>
-            {!pageHidden && !pageInTable && total > 0 && <Col span={24}>
-                {renderPagination()}
-            </Col>}
+            {paginationBar}
         </Row>
     );
 };

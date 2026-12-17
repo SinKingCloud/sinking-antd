@@ -2,23 +2,11 @@ import Footer from "../footer";
 import Header from "../header";
 import Sider from "../sider";
 import BreadCrumb from "../../breadcrumb";
-import {createStyles, css, useResponsive} from "antd-style";
+import {useResponsive} from "antd-style";
 import React, {forwardRef, useCallback, useImperativeHandle, useRef, useState} from "react";
 import {MenuFoldOutlined, MenuUnfoldOutlined} from "@ant-design/icons";
 import {App, Button, Drawer, Layout, Watermark, Spin} from "antd";
-
-/**
- * Loading 加载样式
- */
-const useLoadingStyles = createStyles({
-    body: css({
-        width: "100%",
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        height: "80vh",
-    }),
-});
+import {menuWidth, watermark, useLayoutStyles, useLoadingStyles} from "./style";
 
 /**
  * Loading 加载组件
@@ -27,121 +15,6 @@ const Loading: React.FC = () => {
     const {styles: {body}} = useLoadingStyles();
     return <Spin size="large" className={body}/>;
 };
-
-const useLayoutStyles = createStyles(({isDarkMode, token, css, responsive}): any => {
-    return {
-        container: {
-            display: "flex",
-            flexDirection: "row",
-        },
-        sider: {
-            zIndex: 2,
-            boxShadow: "2px 0 8px 0 rgba(29,35,41,.05)",
-            background: "none !important",
-            height: '100vh',
-            overflowY: "auto",
-            position: "sticky",
-            left: 0,
-            top: 0,
-            bottom: 0,
-            transition: "all 0.3s,background 0s,height 0s",
-            ".ant-layout-header": {
-                backgroundColor: token?.colorBgContainer
-            },
-        },
-        menuBtn: {
-            width: "55px !important",
-            height: "55px",
-            lineHeight: "55px",
-            fontSize: "15px !important",
-            cursor: "pointer",
-            float: "left",
-            ":hover": {
-                background: "none !important",
-            }
-        },
-        drawMenu: {
-            padding: "0px !important",
-        },
-        body: css`
-            transition: margin-left 0.3s !important;
-            background-color: ${isDarkMode ? "black" : "transparent"};
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
-        `,
-        sticky: {
-            position: "sticky",
-            top: 0,
-            left: 0,
-        },
-        header: css`
-            padding: 0;
-            height: 55px;
-            line-height: 55px;
-            width: 100%;
-            z-index: 3;
-            box-shadow: 0 2px 8px 0 ${isDarkMode ? "rgba(0, 0, 0, 0.25)" : "rgba(29, 35, 41, 0.05)"};
-            user-select: none;
-            background: ${token?.colorBgContainer} !important;
-            flex-shrink: 0;
-
-            .ant-menu-item-icon {
-                color: ${isDarkMode ? "rgb(255,255,255,0.85)" : ""};
-            }
-        `,
-        horizontalContent: css`
-            width: 100%;
-            flex: 1 0 auto;
-        `,
-        inlineContent: css`
-            width: 100%;
-            flex: 1 0 auto;
-        `,
-        flowContent: css`
-            .ant-layout-body {
-                width: 80%;
-                margin-left: 10%;
-            }
-
-            ${responsive.md} {
-                .ant-layout-body {
-                    width: 100%;
-                    margin-left: 0;
-                }
-            }
-        `,
-        footer: css`
-            text-align: center;
-            flex-shrink: 0;
-        `,
-        flow: {
-            display: "flex",
-            justifyContent: "space-between",
-            height: "55px",
-        },
-        logo: {
-            display: "inline-flex",
-            justifyContent: "center",
-            alignItems: "center",
-            flex: "none",
-            whiteSpace: "nowrap",
-            height: "55px",
-        },
-        flowRight: {
-            flex: "none",
-            whiteSpace: "nowrap",
-        },
-        darkColor: {
-            backgroundColor: "#001529 !important"
-        },
-        layoutNormal: css`
-            min-height: 100vh;
-            display: flex;
-            flex-direction: column;
-        `,
-    };
-});
 
 /**
  * 面包屑项目类型
@@ -201,18 +74,16 @@ export interface SinKingRef {
     toggleCollapsedMenu?: () => void; // 切换菜单折叠/展开状态
 }
 
-const emptyBreadCrumbItems: BreadCrumbItem[] = [];
-
 const LayoutContent = ({ownerProps: props, layoutRef: ref, styleResult}: {
-    ownerProps: any;
+    ownerProps: LayoutProps;
     layoutRef: React.ForwardedRef<SinKingRef>;
     styleResult: ReturnType<typeof useLayoutStyles>;
 }) => {
-    let {
+    const {
         loading = false,
         rootClassName,
         breadCrumb = true,
-        breadCrumbItems = emptyBreadCrumbItems,
+        breadCrumbItems,
         hideBreadCrumb = false,
         menus,
         menuClassNames,
@@ -229,45 +100,26 @@ const LayoutContent = ({ownerProps: props, layoutRef: ref, styleResult}: {
         headerLeft,
         headerFixed,
         headerHidden = false,
-        menuCollapsedWidth = 60,
-        menuUnCollapsedWidth = 220,
-        menuBottomBtnIcon = undefined,
-        menuBottomBtnText = undefined,
+        menuCollapsedWidth = menuWidth.collapsed,
+        menuUnCollapsedWidth = menuWidth.expanded,
+        menuBottomBtnIcon,
+        menuBottomBtnText,
         onMenuBottomBtnClick,
         layout = 'inline',
         flowLayout = false,
         menuTheme = "light",
-        waterMark = undefined,
+        waterMark,
+        footer,
         children
     } = props;
-    /*
-     * 样式
-     */
     const [collapsed, setCollapsed] = useState(false);
     const [open, setOpen] = useState(false);
-    const {
-        styles: {
-            container,
-            sider,
-            inlineContent,
-            sticky,
-            header,
-            horizontalContent,
-            footer,
-            body,
-            drawMenu,
-            menuBtn,
-            flow,
-            logo,
-            flowRight,
-            darkColor,
-            flowContent,
-            layoutNormal
-        },
-        cx,
-        theme: systemTheme
-    } = styleResult;
+    const {styles, cx, theme: systemTheme} = styleResult;
     const {mobile, md} = useResponsive();
+    const horizontal = layout === "horizontal";
+    const showTopMenu = horizontal && md;
+    const drawerMode = horizontal ? !md : mobile;
+
     // 每次读取路由内容，兼容调用方原地更新；路径相同时复用结果引用。
     const nextRoutePaths: any[] = Array.isArray(matchedRoutes)
         ? (typeof matchedRoutes[0] === 'string'
@@ -285,19 +137,16 @@ const LayoutContent = ({ownerProps: props, layoutRef: ref, styleResult}: {
         onMenuClick?.(item);
     }, [onMenuClick]);
     const menuBtnOnClick = () => {
-        let status: boolean;
-        if ((layout === 'inline' && mobile) || (layout === 'horizontal' && !md)) {
-            if (collapsed) {
-                setCollapsed(false);
-            }
-            status = !open
+        const toggleDrawer = drawerMode && (horizontal || layout === "inline");
+        const status = toggleDrawer ? !open : !collapsed;
+        if (toggleDrawer) {
+            setCollapsed(false);
             setOpen(status);
         } else {
-            status = !collapsed
             setCollapsed(status);
         }
         onMenuBtnClick?.(status);
-    }
+    };
 
     /**
      * 方法挂载
@@ -317,143 +166,86 @@ const LayoutContent = ({ownerProps: props, layoutRef: ref, styleResult}: {
             setOpen(false);
             onMenuBtnClick?.(status);
         }
-    }));
+    }), [collapsed, onMenuBtnClick]);
 
-    /**
-     * 获取菜单主题颜色
-     */
-    const getColor = () => {
-        const mode = systemTheme?.isDarkMode ? "light" : (menuTheme === "dark" ? menuTheme : "light");
-        return !systemTheme?.isDarkMode && mode === "dark" ? ' ' + darkColor : '';
-    }
+    if (loading) return <App rootClassName={rootClassName}><Loading/></App>;
 
-    /**
-     * 获取水印字体
-     */
-    const getWaterMaskFont = () => {
-        return {
-            color: systemTheme?.isDarkMode ? "rgba(255, 255, 255, 0.03)" : "rgba(0, 0, 0, 0.07)"
-        };
-    }
+    const menu = <Sider
+        layout={showTopMenu ? "horizontal" : "inline"}
+        theme={menuTheme}
+        classNames={menuClassNames}
+        headerClassNames={menuHeaderClassNames}
+        collapsed={collapsed}
+        menus={menus}
+        pathname={pathname}
+        matchedRoutes={routePaths}
+        onNavigate={onNavigate}
+        onMenuClick={handleMenuClick}
+        onLogoClick={onLogoClick}
+        collapsedLogo={collapsedLogo}
+        unCollapsedLogo={unCollapsedLogo}
+        menuBottomBtnIcon={menuBottomBtnIcon}
+        menuBottomBtnText={menuBottomBtnText}
+        onMenuBottomBtnClick={onMenuBottomBtnClick}
+    />;
+    const drawer = drawerMode && (
+        <Drawer placement="left" closable={false} open={open} size={menuUnCollapsedWidth}
+                classNames={{body: styles.drawMenu}} onClose={() => setOpen(false)}>
+            {menu}
+        </Drawer>
+    );
 
-    /**
-     * 获取菜单
-     * @param mode 布局模式
-     */
-    const getSider = (mode: string) => {
-        const layoutMode = mode === "horizontal" ? mode : "inline";
-        const theme = menuTheme === "dark" ? menuTheme : "light";
-        return <Sider classNames={menuClassNames}
-                      headerClassNames={menuHeaderClassNames}
-                      layout={layoutMode}
-                      theme={theme}
-                      collapsed={collapsed}
-                      pathname={pathname}
-                      matchedRoutes={routePaths}
-                      onNavigate={onNavigate}
-                      onLogoClick={onLogoClick}
-                      collapsedLogo={collapsedLogo}
-                      unCollapsedLogo={unCollapsedLogo}
-                      menuBottomBtnIcon={menuBottomBtnIcon}
-                      menuBottomBtnText={menuBottomBtnText}
-                      onMenuBottomBtnClick={onMenuBottomBtnClick}
-                      menus={menus}
-                      onMenuClick={handleMenuClick}/>;
-    }
-
-    /**
-     * 获取内容
-     */
-    const getOutlet = () => {
-        return <Watermark gap={[200, 200]} font={getWaterMaskFont()} content={waterMark}>
-            {children}
-        </Watermark>;
-    }
-
-    /**
-     * 移动端抽屉
-     */
-    const drawer = <Drawer placement="left" closable={false} open={open} size={menuUnCollapsedWidth}
-                           classNames={{body: drawMenu}}
-                           onClose={() => {
-                               setOpen(false)
-                           }}>
-        {getSider("inline")}
-    </Drawer>;
-
-    /**
-     * 左右模式
-     */
-    const LayoutNormal = <Layout className={container}>
-        {mobile && drawer}
-        <Layout.Sider className={sider} trigger={null} collapsible collapsed={collapsed}
-                      width={menuUnCollapsedWidth} collapsedWidth={menuCollapsedWidth}
-                      hidden={mobile}>
-            {getSider(layout)}
-        </Layout.Sider>
-        <Layout className={body}>
-            {!headerHidden && <Layout.Header className={cx(header, headerFixed && sticky)}>
-                <Header left={<div><Button type="text" size={"large"}
-                                           icon={collapsed ? <MenuUnfoldOutlined/> : <MenuFoldOutlined/>}
-                                           onClick={menuBtnOnClick} className={menuBtn}/>{headerLeft}</div>}
-                        right={headerRight}/>
-            </Layout.Header>}
-            <Layout.Content className={cx(inlineContent, flowLayout && flowContent)}>
-                <BreadCrumb
-                    enabled={breadCrumb}
-                    items={breadCrumbItems}
-                    hideBreadCrumb={hideBreadCrumb}
-                />
-                {getOutlet()}
-            </Layout.Content>
-            {props?.footer && <Layout.Footer className={footer}>
-                <Footer> {props?.footer}</Footer>
-            </Layout.Footer>}
-        </Layout>
-    </Layout>;
-
-    /**
-     * 上下模式
-     */
-    const LayoutFlow = <Layout className={layoutNormal}>
-        <Layout.Header className={cx(header, headerFixed && sticky)}>
-            {!md && <Header left={<div>
-                <Button type="text" size={"large"} icon={collapsed ? <MenuUnfoldOutlined/> : <MenuFoldOutlined/>}
-                        onClick={menuBtnOnClick} className={menuBtn}/>
-                {headerLeft}
-            </div>} right={headerRight}/>}
-            {(!md && drawer) ||
-                <div className={cx(flow, getColor())}>
-                    <div className={logo}>
-                        {unCollapsedLogo?.(!systemTheme?.isDarkMode)}
-                    </div>
-                    {getSider(layout)}
-                    <div className={flowRight}>{headerRight}</div>
+    const dark = systemTheme?.isDarkMode;
+    const header = (horizontal || !headerHidden) && (
+        <Layout.Header className={cx(styles.header, headerFixed && styles.sticky)}>
+            {showTopMenu ? (
+                <div className={cx(styles.flow, !dark && menuTheme === "dark" && styles.darkColor)}>
+                    <div className={styles.logo}>{unCollapsedLogo?.(!dark)}</div>
+                    {menu}
+                    <div className={styles.flowRight}>{headerRight}</div>
                 </div>
-            }
+            ) : (
+                <Header left={<div>
+                    <Button type="text" size="large" icon={collapsed ? <MenuUnfoldOutlined/> : <MenuFoldOutlined/>}
+                            onClick={menuBtnOnClick} className={styles.menuBtn}/>
+                    {headerLeft}
+                </div>} right={headerRight}/>
+            )}
+            {horizontal && drawer}
         </Layout.Header>
-        <Layout.Content className={cx(horizontalContent, flowLayout && flowContent)}>
-            <BreadCrumb
-                enabled={breadCrumb}
-                items={breadCrumbItems}
-                hideBreadCrumb={hideBreadCrumb}
-            />
-            {getOutlet()}
+    );
+
+    const page = <>
+        {header}
+        <Layout.Content className={cx(styles.content, flowLayout && styles.flowContent)}>
+            <BreadCrumb enabled={breadCrumb} items={breadCrumbItems} hideBreadCrumb={hideBreadCrumb}/>
+            <Watermark gap={watermark.gap} content={waterMark} font={dark ? watermark.darkFont : watermark.lightFont}>
+                {children}
+            </Watermark>
         </Layout.Content>
-        {props?.footer && <Layout.Footer className={footer}>
-            <Footer> {props?.footer}</Footer>
+        {footer && <Layout.Footer className={styles.footer}>
+            <Footer> {footer}</Footer>
         </Layout.Footer>}
-    </Layout>;
+    </>;
 
     return (
         <App rootClassName={rootClassName}>
-            {(loading && <Loading/>) || (layout !== "horizontal" ? LayoutNormal : LayoutFlow)}
+            {horizontal ? <Layout className={styles.layoutNormal}>{page}</Layout> : (
+                <Layout className={styles.container}>
+                    {drawer}
+                    <Layout.Sider className={styles.sider} trigger={null} collapsible collapsed={collapsed}
+                                  width={menuUnCollapsedWidth} collapsedWidth={menuCollapsedWidth} hidden={mobile}>
+                        {menu}
+                    </Layout.Sider>
+                    <Layout className={styles.body}>{page}</Layout>
+                </Layout>
+            )}
         </App>
     );
 };
 
 // 折叠菜单、抽屉和断点更新不重复计算布局样式。
-const SinKing: React.FC<LayoutProps> = forwardRef<SinKingRef>((props: LayoutProps, ref) => {
+const SinKing: React.FC<LayoutProps> = forwardRef<SinKingRef, LayoutProps>((props, ref) => {
     const styleResult = useLayoutStyles();
     return <LayoutContent ownerProps={props} layoutRef={ref} styleResult={styleResult}/>;
 });

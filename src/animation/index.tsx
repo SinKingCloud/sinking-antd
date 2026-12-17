@@ -1,5 +1,5 @@
-import React, {useMemo} from 'react';
-import {createStyles, css} from "antd-style";
+import React from "react";
+import useStyles from "./style";
 
 export type AnimationProps = {
     animate?: string;
@@ -13,49 +13,9 @@ export const Animate = {
     FadeDown: "fadeInDown",
 } as const;
 
-const useStyles = createStyles({
-    fadeInUp: css`
-        @keyframes fadeInUp {
-            0% {
-                opacity: 0;
-                transform: translateY(20px);
-            }
-            100% {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-        animation-name: fadeInUp;
-        animation-duration: 0.5s;
-    `,
-    fadeInDown: css`
-        @keyframes fadeInDown {
-            0% {
-                opacity: 0;
-                transform: translateY(-20px);
-            }
-            100% {
-                opacity: 1;
-                transform: translateY(0);
-            }
-        }
-        animation-name: fadeInDown;
-        animation-duration: 0.5s;
-    `,
-} as Record<string, ReturnType<typeof css>>);
-
 const Animation: React.FC<AnimationProps> = React.memo(({animate, style, children}) => {
     const {styles} = useStyles();
-    
-    const animationClass = useMemo(() => {
-        return animate && animate !== Animate.None ? styles?.[animate] : undefined;
-    }, [animate, styles]);
-    
-    return (
-        <div className={animationClass} style={style}>
-            {children}
-        </div>
-    );
+    return <div className={animate ? styles[animate] : undefined} style={style}>{children}</div>;
 });
 
 export default Animation;

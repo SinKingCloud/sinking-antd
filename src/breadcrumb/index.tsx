@@ -1,20 +1,6 @@
 import React from "react";
 import {Breadcrumb} from "antd";
-import {createStyles} from "antd-style";
-
-const useBreadCrumbStyles = createStyles(({token}) => {
-    return {
-        bread: {
-            backgroundColor: token?.colorBgContainer,
-            padding: "5px 15px 5px 15px",
-            fontSize: "12px",
-        },
-        breadStyle: {
-            color: "rgb(156, 156, 156)",
-            cursor: "pointer"
-        },
-    };
-});
+import useStyles from "./style";
 
 /**
  * 面包屑项目类型
@@ -50,7 +36,7 @@ const BreadCrumb: React.FC<BreadCrumbProps> = React.memo((props) => {
         hideBreadCrumb = false
     } = props;
 
-    const {styles: {bread, breadStyle}} = useBreadCrumbStyles();
+    const {styles: {bread, breadStyle}} = useStyles();
 
     // 如果禁用、隐藏或没有数据，则不渲染
     if (!enabled || hideBreadCrumb || items.length === 0) {

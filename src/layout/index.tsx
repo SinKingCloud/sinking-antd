@@ -1,24 +1,18 @@
 import React, {forwardRef} from "react";
-import {StyleBoundary} from "../theme";
-import Body from "./body";
-import Footer from "./footer";
-import Header from "./header";
-import Sider from "./sider";
-import 'dayjs/locale/zh-cn.js';
+import "dayjs/locale/zh-cn.js";
+import {StyleProvider} from "../theme";
+import SkLayout, {type LayoutProps, type SinKingRef} from "./sinking";
 
-import SkLayout, {LayoutProps, SinKingRef} from "./sinking";
+export {default as Body} from "./body";
+export {default as Footer} from "./footer";
+export {default as Header} from "./header";
+export {default as Sider} from "./sider";
+export type {LayoutProps, SinKingRef} from "./sinking";
 
-const Layout: React.FC<LayoutProps> = forwardRef<SinKingRef>((props: any, ref) => {
-    return <StyleBoundary enabled={props.styleProvider}>
+const Layout: React.FC<LayoutProps> = forwardRef<SinKingRef, LayoutProps>((props, ref) => (
+    <StyleProvider enabled={props.styleProvider}>
         <SkLayout ref={ref} {...props}/>
-    </StyleBoundary>;
-});
-
-export {
-    Body,
-    Footer,
-    Header,
-    Sider,
-}
+    </StyleProvider>
+));
 
 export default Layout;

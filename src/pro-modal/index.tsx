@@ -1,13 +1,13 @@
-// noinspection TypeScriptValidateTypes
-import React, {forwardRef, useImperativeHandle, useState} from "react";
-import {Modal, ModalProps} from "antd";
+import React, {forwardRef, useCallback, useImperativeHandle, useState} from "react";
+import {Modal, type ModalProps} from "antd";
 import {useTheme} from "../theme";
+import {getModalWidth} from "./style";
 
 /**
  * ProModal 组件属性
  */
 export type ProModalProps = {
-    modalProps?: ModalProps & any & undefined; // Ant Design Modal 原生属性（可选）
+    modalProps?: ModalProps; // Ant Design Modal 原生属性（可选）
     title?: any; // 模态框标题
     onOk?: () => void | any; // 确认按钮点击回调函数
     onCancel?: () => void | any; // 取消按钮点击回调函数
@@ -28,89 +28,38 @@ export interface ProModalRef {
     hide: () => void; // 隐藏模态框
 }
 
-const ProModal = forwardRef<ProModalRef, ProModalProps>((props, ref): any => {
-    const {
-        modalProps = {},
-        title,
-        onOk,
-        onCancel,
-        afterClose,
-        okText,
-        okType,
-        width = 520,
-        afterOpenChange,
-        children,
-    } = props;
-
+const ProModal = forwardRef<ProModalRef, ProModalProps>(({
+    modalProps, title, onOk, onCancel, afterClose, okText, okType,
+    width, afterOpenChange, children,
+}, ref) => {
     const theme = useTheme();
-    const [internalOpen, setInternalOpen] = useState<boolean>(false);
+    const [internalOpen, setInternalOpen] = useState(false);
+    const controlled = modalProps?.open !== undefined;
 
-    // 判断是否为受控模式
-    const isControlled = (modalProps as any)?.open !== undefined;
-    const open = isControlled ? (modalProps as any)?.open : internalOpen;
+    const changeOpen = useCallback((open: boolean) => {
+        if (!controlled) setInternalOpen(open);
+        afterOpenChange?.(open);
+    }, [controlled, afterOpenChange]);
 
-    // 根据紧凑模式调整宽度（紧凑模式下减少 20% 宽度）
-    const adjustedWidth = theme?.isCompactTheme?.()
-        ? (typeof width === 'number' ? Math.floor(width * 0.87) : width)
-        : width;
-
-    /**
-     * 处理确认按钮点击事件
-     */
-    const handleOk = async () => {
-        await onOk?.();
-    };
-
-    /**
-     * 处理取消按钮点击事件
-     */
-    const handleCancel = () => {
-        if (onCancel) {
-            onCancel();
-        } else if (!isControlled) {
-            setInternalOpen(false);
-            afterOpenChange?.(false);
-        }
-    };
-
-    /**
-     * 处理模态框关闭后的事件
-     */
-    const handleAfterClose = () => {
-        afterClose?.();
-    };
-
-    /**
-     * 暴露给父组件的方法
-     */
     useImperativeHandle(ref, () => ({
-        show: () => {
-            if (!isControlled) {
-                setInternalOpen(true);
-            }
-            afterOpenChange?.(true);
-        },
-        hide: () => {
-            if (!isControlled) {
-                setInternalOpen(false);
-            }
-            afterOpenChange?.(false);
-        }
-    }));
+        show: () => changeOpen(true),
+        hide: () => changeOpen(false),
+    }), [changeOpen]);
 
     return (
         <Modal
             title={title}
-            open={open}
-            onOk={handleOk}
-            onCancel={handleCancel}
-            afterClose={handleAfterClose}
+            open={controlled ? modalProps.open : internalOpen}
+            onOk={async () => { await onOk?.(); }}
+            onCancel={() => {
+                if (onCancel) onCancel();
+                else if (!controlled) changeOpen(false);
+            }}
+            afterClose={afterClose}
             okText={okText}
             okType={okType}
-            width={adjustedWidth}
-            mask={{
-                closable: false
-            }}
+            width={getModalWidth(width, theme?.isCompactTheme())}
+            mask={{closable: false}}
             {...modalProps}
         >
             {children}

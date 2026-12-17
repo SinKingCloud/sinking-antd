@@ -1,8 +1,11 @@
 import {createStyles} from "antd-style";
+import {createContext, useContext} from "react";
 
-const useStyles = createStyles(({css, token, isDarkMode}: any, props: any = {}) => {
-    const compact = Boolean(props?.compact);
-    const dark = typeof props?.dark === "boolean" ? props.dark : Boolean(isDarkMode);
+const borderless = {outline: "none", boxShadow: "none"};
+export const searchInputStyles = {root: borderless, input: borderless};
+export const searchFieldStyles = {root: {...borderless, border: 0}};
+
+const useStyles = createStyles(({css, token}, {compact, dark}: {compact: boolean; dark: boolean}) => {
     const highlight = dark
         ? `color-mix(in srgb, #fff 5%, ${token.colorBgContainer})`
         : `color-mix(in srgb, #000 3%, ${token.colorBgContainer})`;
@@ -971,8 +974,12 @@ const useStyles = createStyles(({css, token, isDarkMode}: any, props: any = {}) 
     };
 });
 
+// 表格内的搜索、筛选和分页共用一份样式。
+export const TableStylesContext = createContext<ReturnType<typeof useStyles> | null>(null);
+export const useTableStyles = () => useContext(TableStylesContext)!;
+
 // 标题区背景图形与动画样式。
-export const useHeroGraphicStyles = createStyles(({css, token}: any) => ({
+export const useHeroGraphicStyles = createStyles(({css, token}) => ({
     graphic: css`
         width: 100%;
         height: 100%;

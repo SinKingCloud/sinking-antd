@@ -41,7 +41,8 @@
 import React, {createContext, useContext, useMemo} from 'react';
 import {createFromIconfontCN} from '@ant-design/icons';
 import * as AntdIcons from '@ant-design/icons';
-import {createStyles, css} from 'antd-style';
+import {cx} from "antd-style";
+import styles from "./style";
 
 /**
  * 全局 iconfont 地址配置
@@ -97,17 +98,6 @@ export const IconFontProvider: React.FC<IconFontProviderProps> = ({iconfontUrl, 
 };
 
 /**
- * 样式
- */
-const useStyles: any = createStyles({
-    iconWrapper: css({
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-    })
-});
-
-/**
  * Icon 组件属性
  */
 interface IconProps extends React.HTMLAttributes<HTMLSpanElement> {
@@ -128,11 +118,10 @@ const iconfontComponents = new Map<string, ReturnType<typeof createFromIconfontC
  */
 export const Icon = React.forwardRef<HTMLSpanElement, IconProps>(
     ({type, iconfontUrl, className, style, onClick, ...rest}, ref) => {
-        const {styles, cx} = useStyles();
         const context = useContext(IconFontContext);
 
         // 优先级：props > context > 全局配置
-        const currentIconfontUrl = iconfontUrl || context.iconfontUrl || globalIconfontUrl;
+        const currentIconfontUrl = type.startsWith('icon-') && (iconfontUrl || context.iconfontUrl || globalIconfontUrl);
 
         // 使用 useMemo 缓存 iconfont 组件实例，避免重复创建
         const IconfontIcon = useMemo(() => {
@@ -162,16 +151,7 @@ export const Icon = React.forwardRef<HTMLSpanElement, IconProps>(
         }
 
         // 渲染 iconfont 图标
-        if (type.startsWith('icon-')) {
-            if (!IconfontIcon) {
-                // 渲染占位符
-                return (
-                    <span ref={ref} className={cx(styles.iconWrapper, className)} style={style}
-                          onClick={onClick} {...rest}>
-                        {type}
-                    </span>
-                );
-            }
+        if (IconfontIcon) {
             return (
                 <IconfontIcon type={type} ref={ref} className={cx(styles.iconWrapper, className)} style={style}
                               onClick={onClick} {...rest}/>

@@ -1,19 +1,6 @@
 import React from "react";
-import {createStyles, css} from "antd-style";
+import useStyles from "./style";
 
-const useStyles = createStyles({
-    box: css({
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between"
-    }),
-    right: css`
-            z-index: 2;
-        `,
-    left: css`
-            z-index: 2;
-        `
-});
 export type HeaderProps = {
     right?: any;//右侧
     left?: any;//左侧

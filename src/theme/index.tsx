@@ -3,7 +3,7 @@ import {flushSync} from "react-dom";
 import {StyleProvider as AntdStyleProvider, ThemeProvider, type ThemeMode} from "antd-style";
 import {theme} from "antd";
 import Antd from "../antd";
-import {appearanceFade, createPreset, insertStyle, pauseTransitions} from "./style";
+import {appearanceFade, createPreset, insertStyle, pauseTransitions, useProviderTheme} from "./style";
 
 export interface ThemeContextType {
     themes: any; // 当前主题配置对象
@@ -241,6 +241,7 @@ const useThemeMode = ({mode: customMode, appearance: customAppearance, onAppeara
 
 const ThemeProviderInner: React.FC<ThemeProps> = (props) => {
     const config = useThemeConfig(props.theme);
+    const providerTheme = useProviderTheme(config.themes);
     const {state, actions, appearanceState, handleAppearanceChange} = useThemeMode(props);
     const value = useMemo<ThemeContextType>(() => ({
         ...config, ...state, ...actions, ...appearanceState,
@@ -248,7 +249,7 @@ const ThemeProviderInner: React.FC<ThemeProps> = (props) => {
 
     return (
         <ThemeContext.Provider value={value}>
-            <ThemeProvider theme={value.themes} themeMode={value.mode} appearance={value.appearance}
+            <ThemeProvider theme={providerTheme} themeMode={value.mode} appearance={value.appearance}
                            onAppearanceChange={handleAppearanceChange}>
                 <Antd/>
                 {props.children}

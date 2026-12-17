@@ -1,4 +1,18 @@
 import {theme, type ThemeConfig} from "antd";
+import type {GetAntdTheme} from "antd-style";
+import {useCallback, useId} from "react";
+
+// 挂起的组件可能保留旧主题的 CSS 变量，按主题实例和实际亮暗外观隔离作用域。
+export const useProviderTheme = (config: ThemeConfig | GetAntdTheme) => {
+    const id = useId();
+    return useCallback<GetAntdTheme>((appearance) => {
+        const current = typeof config === "function" ? config(appearance) : config;
+        if (current?.cssVar?.key) return current;
+
+        const key = `css-var-sinking-${id.replace(/:/g, "")}-${appearance === "dark" ? "dark" : "light"}`;
+        return {...current, cssVar: {...current?.cssVar, key}};
+    }, [config, id]);
+};
 
 // 主题预设只保留主色和圆角，切换时清除额外配置。
 export const createPreset = (
